@@ -1,6 +1,18 @@
 package com.why.app.di
 
+import com.why.app.data.repository.EscalationRepositoryImpl
+import com.why.app.data.repository.MonitoredAppRepositoryImpl
+import com.why.app.data.repository.PendingChallengeRepositoryImpl
+import com.why.app.data.repository.RecentChallengeRepositoryImpl
+import com.why.app.data.repository.SessionRepositoryImpl
+import com.why.app.data.repository.SettingsRepositoryImpl
 import com.why.app.data.repository.WhyEntryRepositoryImpl
+import com.why.app.domain.repository.EscalationRepository
+import com.why.app.domain.repository.MonitoredAppRepository
+import com.why.app.domain.repository.PendingChallengeRepository
+import com.why.app.domain.repository.RecentChallengeRepository
+import com.why.app.domain.repository.SessionRepository
+import com.why.app.domain.repository.SettingsRepository
 import com.why.app.domain.repository.WhyEntryRepository
 import dagger.Binds
 import dagger.Module
@@ -14,7 +26,29 @@ abstract class RepositoryModule {
 
     @Binds
     @Singleton
-    abstract fun bindWhyEntryRepository(
-        impl: WhyEntryRepositoryImpl,
-    ): WhyEntryRepository
+    abstract fun bindWhyEntryRepository(impl: WhyEntryRepositoryImpl): WhyEntryRepository
+
+    @Binds
+    @Singleton
+    abstract fun bindMonitoredAppRepository(impl: MonitoredAppRepositoryImpl): MonitoredAppRepository
+
+    @Binds
+    @Singleton
+    abstract fun bindSettingsRepository(impl: SettingsRepositoryImpl): SettingsRepository
+
+    @Binds
+    @Singleton
+    abstract fun bindSessionRepository(impl: SessionRepositoryImpl): SessionRepository
+
+    @Binds
+    @Singleton
+    abstract fun bindEscalationRepository(impl: EscalationRepositoryImpl): EscalationRepository
+
+    @Binds
+    @Singleton
+    abstract fun bindPendingChallengeRepository(impl: PendingChallengeRepositoryImpl): PendingChallengeRepository
+
+    @Binds
+    @Singleton
+    abstract fun bindRecentChallengeRepository(impl: RecentChallengeRepositoryImpl): RecentChallengeRepository
 }

@@ -2,16 +2,112 @@ package com.why.app.data.local
 
 import androidx.room.Database
 import androidx.room.RoomDatabase
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
-    entities = [WhyEntryEntity::class],
-    version = 1,
+    entities = [
+        WhyEntryEntity::class,
+        MonitoredAppEntity::class,
+        AppSettingsEntity::class,
+        ActiveSessionEntity::class,
+        EscalationStateEntity::class,
+        PendingChallengeEntity::class,
+        RecentChallengeEntity::class,
+    ],
+    version = 2,
     exportSchema = true,
 )
 abstract class WhyDatabase : RoomDatabase() {
     abstract fun whyEntryDao(): WhyEntryDao
+    abstract fun monitoredAppDao(): MonitoredAppDao
+    abstract fun appSettingsDao(): AppSettingsDao
+    abstract fun activeSessionDao(): ActiveSessionDao
+    abstract fun escalationStateDao(): EscalationStateDao
+    abstract fun pendingChallengeDao(): PendingChallengeDao
+    abstract fun recentChallengeDao(): RecentChallengeDao
 
     companion object {
         const val DATABASE_NAME = "why.db"
+
+        val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `monitored_apps` (
+                        `package_name` TEXT NOT NULL,
+                        `display_name` TEXT NOT NULL,
+                        `is_enabled` INTEGER NOT NULL,
+                        `added_at_millis` INTEGER NOT NULL,
+                        PRIMARY KEY(`package_name`)
+                    )
+                    """.trimIndent(),
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `app_settings` (
+                        `id` INTEGER NOT NULL,
+                        `inactivity_reset_minutes` INTEGER NOT NULL,
+                        `is_dark_theme` INTEGER NOT NULL,
+                        PRIMARY KEY(`id`)
+                    )
+                    """.trimIndent(),
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `active_sessions` (
+                        `package_name` TEXT NOT NULL,
+                        `id` TEXT NOT NULL,
+                        `reason` TEXT NOT NULL,
+                        `duration_millis` INTEGER NOT NULL,
+                        `remaining_millis` INTEGER NOT NULL,
+                        `status` TEXT NOT NULL,
+                        `last_resumed_monotonic_millis` INTEGER,
+                        `last_updated_wall_millis` INTEGER NOT NULL,
+                        PRIMARY KEY(`package_name`)
+                    )
+                    """.trimIndent(),
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `escalation_states` (
+                        `package_name` TEXT NOT NULL,
+                        `level` INTEGER NOT NULL,
+                        `last_used_wall_millis` INTEGER NOT NULL,
+                        `last_completed_challenge_id` TEXT,
+                        PRIMARY KEY(`package_name`)
+                    )
+                    """.trimIndent(),
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `pending_challenges` (
+                        `package_name` TEXT NOT NULL,
+                        `id` TEXT NOT NULL,
+                        `session_id` TEXT NOT NULL,
+                        `provider_id` TEXT NOT NULL,
+                        `level` INTEGER NOT NULL,
+                        `prompt` TEXT NOT NULL,
+                        `hint` TEXT,
+                        `expected_answer` TEXT NOT NULL,
+                        `metadata_encoded` TEXT NOT NULL,
+                        `created_at_wall_millis` INTEGER NOT NULL,
+                        `is_resolved` INTEGER NOT NULL,
+                        PRIMARY KEY(`package_name`)
+                    )
+                    """.trimIndent(),
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `recent_challenges` (
+                        `package_name` TEXT NOT NULL,
+                        `challenge_id` TEXT NOT NULL,
+                        `shown_at_wall_millis` INTEGER NOT NULL,
+                        PRIMARY KEY(`package_name`, `challenge_id`)
+                    )
+                    """.trimIndent(),
+                )
+            }
+        }
     }
 }
