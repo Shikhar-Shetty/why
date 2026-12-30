@@ -46,7 +46,7 @@ class InterventionActivity : ComponentActivity() {
 
             LaunchedEffect(uiState.completed) {
                 if (uiState.completed) {
-                    finish()
+                    finishAndRemoveTask()
                 }
             }
 

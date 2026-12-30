@@ -34,6 +34,7 @@
             android:excludeFromRecents="true"
             android:exported="false"
             android:launchMode="singleTop"
+            android:taskAffinity="com.why.app.intervention"
             android:theme="@style/Theme.Why"
             android:windowSoftInputMode="adjustResize" />
 

@@ -9,12 +9,15 @@ import com.why.app.domain.model.ChallengeResult
 import com.why.app.domain.model.ForegroundEvent
 import com.why.app.domain.model.InterventionAction
 import com.why.app.domain.model.PendingChallenge
+import com.why.app.domain.model.ReasonLogEntry
+import com.why.app.domain.model.ReasonLogType
 import com.why.app.domain.model.SessionState
 import com.why.app.domain.model.SessionStatus
 import com.why.app.domain.policy.EscalationPolicy
 import com.why.app.domain.repository.EscalationRepository
 import com.why.app.domain.repository.MonitoredAppRepository
 import com.why.app.domain.repository.PendingChallengeRepository
+import com.why.app.domain.repository.ReasonLogRepository
 import com.why.app.domain.repository.RecentChallengeRepository
 import com.why.app.domain.repository.SessionRepository
 import com.why.app.domain.repository.SettingsRepository
@@ -46,6 +49,8 @@ class WhyRuntimeController @Inject constructor(
     private val escalationRepository: EscalationRepository,
     private val pendingChallengeRepository: PendingChallengeRepository,
     private val recentChallengeRepository: RecentChallengeRepository,
+    private val reasonLogRepository: ReasonLogRepository,
+    private val installedAppsProvider: InstalledAppsProvider,
     private val sessionManager: SessionManager,
     private val escalationPolicy: EscalationPolicy,
     private val interventionCoordinator: InterventionCoordinator,
@@ -97,6 +102,16 @@ class WhyRuntimeController @Inject constructor(
             durationMinutes = durationMinutes,
         )
         sessionRepository.save(session)
+        reasonLogRepository.record(
+            ReasonLogEntry(
+                packageName = packageName,
+                appDisplayName = installedAppsProvider.getAppLabel(packageName),
+                reason = reason.trim(),
+                durationMinutes = durationMinutes,
+                type = ReasonLogType.INITIAL,
+                createdAtWallMillis = wallClock.currentTimeMillis(),
+            ),
+        )
         activeForegroundPackage = packageName
         val settings = settingsRepository.getSettings()
         val escalation = escalationRepository.getForPackage(packageName)
@@ -149,12 +164,23 @@ class WhyRuntimeController @Inject constructor(
             )
             escalationRepository.save(updatedEscalation)
 
+            val resolvedReason = reflectionReason.ifBlank { "Continued session" }
             val newSession = sessionManager.startSession(
                 packageName = packageName,
-                reason = reflectionReason.ifBlank { "Continued session" },
+                reason = resolvedReason,
                 durationMinutes = nextDurationMinutes,
             )
             sessionRepository.save(newSession)
+            reasonLogRepository.record(
+                ReasonLogEntry(
+                    packageName = packageName,
+                    appDisplayName = installedAppsProvider.getAppLabel(packageName),
+                    reason = resolvedReason,
+                    durationMinutes = nextDurationMinutes,
+                    type = ReasonLogType.CONTINUATION,
+                    createdAtWallMillis = wallClock.currentTimeMillis(),
+                ),
+            )
             activeForegroundPackage = packageName
             scheduleExpiryTimerLocked(newSession)
         }
