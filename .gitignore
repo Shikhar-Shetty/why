@@ -1,0 +1,42 @@
+# Gradle
+.gradle/
+build/
+**/build/
+gradle-app.setting
+!gradle-wrapper.jar
+!gradle-wrapper.properties
+
+# Local configuration
+local.properties
+
+# Android Studio / IntelliJ
+.idea/
+*.iml
+*.ipr
+*.iws
+.navigation/
+captures/
+.externalNativeBuild/
+.cxx/
+
+# Generated files
+*.apk
+*.aab
+*.ap_
+*.dex
+*.class
+*.log
+*.hprof
+
+# Keystores / secrets
+*.jks
+*.keystore
+keystore.properties
+
+# Room schema exports (keep schemas tracked if desired)
+# app/schemas/
+
+# OS files
+.DS_Store
+Thumbs.db
+*~
