@@ -12,8 +12,8 @@ endif
 
 GRADLE := ./gradlew
 
-.PHONY: help env build release build-light clean test lint check \
-        devices install run uninstall scrcpy logs logs-err refresh deps
+.PHONY: help env build release build-light clean test lint check verify \
+        devices install run uninstall scrcpy logs logs-err refresh deps release-tag
 
 help: ## Show available make targets
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | \
@@ -46,6 +46,15 @@ lint: ## Run Android lint checks
 
 check: ## Build debug APK and run unit tests
 	$(GRADLE) assembleDebug testDebugUnitTest
+
+verify: ## Run full pre-push CI check locally (tests + lint + debug build)
+	$(GRADLE) testDebugUnitTest lintDebug assembleDebug
+
+release-tag: ## Verify locally, create a git tag (e.g. make release-tag TAG=v0.1.0), and push it
+	@if [ -z "$(TAG)" ]; then echo "Usage: make release-tag TAG=v0.1.0"; exit 1; fi
+	$(MAKE) verify
+	git tag -a $(TAG) -m "Release $(TAG)"
+	@echo "Tag $(TAG) created. Push with: git push origin $(TAG)"
 
 devices: ## List connected ADB devices
 	adb devices -l

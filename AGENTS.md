@@ -109,5 +109,6 @@ Do not treat these as finalized:
 - Detailed usage statistics and history.
 - Device-specific OEM battery/background policy guidance.
 
-When implementation depends on one of these decisions, raise the question rather than silently hard-coding an arbitrary answer.
+When implementation depends on one of these decisions, raise the question rather than silently hard-coding an arbitrary answer. Also, Do not use comments while coding.
 Commit every code change automatically using clean, professional, descriptive commit messages that follow conventional commit standards. Never push changes to the remote repository unless explicitly instructed. Do not include any `Co-authored-by` or `Authored-by` trailers in commit messages.
+

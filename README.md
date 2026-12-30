@@ -6,11 +6,12 @@ Built with **Kotlin**, **Jetpack Compose**, **Room**, **Hilt**, and **Coroutines
 
 ## Core Flow
 
-1. Choose which third-party apps Why monitors.
-2. Opening a monitored app without an active session triggers an intention prompt (free-text reason + duration `1–60 min`, or **“I don't know”** to return Home without creating a session).
+1. Choose which third-party apps Why monitors (with app icons and per-app escalation badges).
+2. Opening a monitored app without an active session triggers an intention prompt (free-text reason + duration `1–60 min`, or **“I don't know”** to return Home without creating a session). Starting a session resumes the underlying monitored app seamlessly.
 3. Active session timers count **only foreground-active time** using a monotonic clock; switching away pauses and returning resumes.
 4. When time expires, Why requires a reflection and a challenge (Levels `1–5`, per-app escalation, resetting globally after configurable inactivity—default `30 min`).
 5. **Exit app** is always available and never completes a pending challenge.
+6. Every submitted reason is logged locally and viewable on the **Review** tab with a top-apps bar chart. Why works **100% offline** with zero internet permission.
 
 ## Documentation
 

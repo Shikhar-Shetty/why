@@ -21,6 +21,8 @@ make clean        # Clean build outputs
 make test         # Run unit tests
 make lint         # Run Android lint checks
 make check        # Build debug APK + run unit tests
+make verify       # Full pre-push CI check locally (tests + lint + debug build)
+make release-tag TAG=v0.1.0  # Verify locally and create a release tag
 make devices      # List connected ADB devices
 make install      # Build and install debug APK to phone
 make run          # Launch Why on connected phone
