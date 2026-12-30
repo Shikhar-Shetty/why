@@ -14,8 +14,9 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         EscalationStateEntity::class,
         PendingChallengeEntity::class,
         RecentChallengeEntity::class,
+        ReasonLogEntity::class,
     ],
-    version = 2,
+    version = 3,
     exportSchema = true,
 )
 abstract class WhyDatabase : RoomDatabase() {
@@ -26,6 +27,7 @@ abstract class WhyDatabase : RoomDatabase() {
     abstract fun escalationStateDao(): EscalationStateDao
     abstract fun pendingChallengeDao(): PendingChallengeDao
     abstract fun recentChallengeDao(): RecentChallengeDao
+    abstract fun reasonLogDao(): ReasonLogDao
 
     companion object {
         const val DATABASE_NAME = "why.db"
@@ -104,6 +106,24 @@ abstract class WhyDatabase : RoomDatabase() {
                         `challenge_id` TEXT NOT NULL,
                         `shown_at_wall_millis` INTEGER NOT NULL,
                         PRIMARY KEY(`package_name`, `challenge_id`)
+                    )
+                    """.trimIndent(),
+                )
+            }
+        }
+
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `reason_logs` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `package_name` TEXT NOT NULL,
+                        `app_display_name` TEXT NOT NULL,
+                        `reason` TEXT NOT NULL,
+                        `duration_minutes` INTEGER NOT NULL,
+                        `type` TEXT NOT NULL,
+                        `created_at_wall_millis` INTEGER NOT NULL
                     )
                     """.trimIndent(),
                 )

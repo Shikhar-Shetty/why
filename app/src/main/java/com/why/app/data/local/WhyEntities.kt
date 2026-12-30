@@ -7,6 +7,8 @@ import com.why.app.domain.model.AppSettings
 import com.why.app.domain.model.EscalationState
 import com.why.app.domain.model.MonitoredApp
 import com.why.app.domain.model.PendingChallenge
+import com.why.app.domain.model.ReasonLogEntry
+import com.why.app.domain.model.ReasonLogType
 import com.why.app.domain.model.SessionState
 import com.why.app.domain.model.SessionStatus
 import java.net.URLDecoder
@@ -189,6 +191,42 @@ data class RecentChallengeEntity(
     val challengeId: String,
     @ColumnInfo(name = "shown_at_wall_millis")
     val shownAtWallMillis: Long,
+)
+
+@Entity(tableName = "reason_logs")
+data class ReasonLogEntity(
+    @PrimaryKey(autoGenerate = true)
+    val id: Long = 0L,
+    @ColumnInfo(name = "package_name")
+    val packageName: String,
+    @ColumnInfo(name = "app_display_name")
+    val appDisplayName: String,
+    val reason: String,
+    @ColumnInfo(name = "duration_minutes")
+    val durationMinutes: Int,
+    val type: String,
+    @ColumnInfo(name = "created_at_wall_millis")
+    val createdAtWallMillis: Long,
+) {
+    fun toDomain(): ReasonLogEntry = ReasonLogEntry(
+        id = id,
+        packageName = packageName,
+        appDisplayName = appDisplayName,
+        reason = reason,
+        durationMinutes = durationMinutes,
+        type = runCatching { ReasonLogType.valueOf(type) }.getOrDefault(ReasonLogType.INITIAL),
+        createdAtWallMillis = createdAtWallMillis,
+    )
+}
+
+fun ReasonLogEntry.toEntity(): ReasonLogEntity = ReasonLogEntity(
+    id = id,
+    packageName = packageName,
+    appDisplayName = appDisplayName,
+    reason = reason,
+    durationMinutes = durationMinutes,
+    type = type.name,
+    createdAtWallMillis = createdAtWallMillis,
 )
 
 private fun encodeMetadata(map: Map<String, String>): String {

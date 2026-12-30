@@ -3,6 +3,7 @@ package com.why.app.di
 import com.why.app.data.repository.EscalationRepositoryImpl
 import com.why.app.data.repository.MonitoredAppRepositoryImpl
 import com.why.app.data.repository.PendingChallengeRepositoryImpl
+import com.why.app.data.repository.ReasonLogRepositoryImpl
 import com.why.app.data.repository.RecentChallengeRepositoryImpl
 import com.why.app.data.repository.SessionRepositoryImpl
 import com.why.app.data.repository.SettingsRepositoryImpl
@@ -10,6 +11,7 @@ import com.why.app.data.repository.WhyEntryRepositoryImpl
 import com.why.app.domain.repository.EscalationRepository
 import com.why.app.domain.repository.MonitoredAppRepository
 import com.why.app.domain.repository.PendingChallengeRepository
+import com.why.app.domain.repository.ReasonLogRepository
 import com.why.app.domain.repository.RecentChallengeRepository
 import com.why.app.domain.repository.SessionRepository
 import com.why.app.domain.repository.SettingsRepository
@@ -51,4 +53,8 @@ abstract class RepositoryModule {
     @Binds
     @Singleton
     abstract fun bindRecentChallengeRepository(impl: RecentChallengeRepositoryImpl): RecentChallengeRepository
+
+    @Binds
+    @Singleton
+    abstract fun bindReasonLogRepository(impl: ReasonLogRepositoryImpl): ReasonLogRepository
 }

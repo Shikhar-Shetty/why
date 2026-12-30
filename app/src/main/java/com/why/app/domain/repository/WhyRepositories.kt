@@ -4,6 +4,7 @@ import com.why.app.domain.model.AppSettings
 import com.why.app.domain.model.EscalationState
 import com.why.app.domain.model.MonitoredApp
 import com.why.app.domain.model.PendingChallenge
+import com.why.app.domain.model.ReasonLogEntry
 import com.why.app.domain.model.SessionState
 import kotlinx.coroutines.flow.Flow
 
@@ -49,4 +50,10 @@ interface PendingChallengeRepository {
 interface RecentChallengeRepository {
     suspend fun getRecentIds(packageName: String, limit: Int): List<String>
     suspend fun recordShown(packageName: String, challengeId: String, timestampWallMillis: Long)
+}
+
+interface ReasonLogRepository {
+    fun observeAll(): Flow<List<ReasonLogEntry>>
+    suspend fun record(entry: ReasonLogEntry): Long
+    suspend fun clearAll()
 }

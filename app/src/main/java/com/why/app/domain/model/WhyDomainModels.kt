@@ -7,6 +7,21 @@ data class MonitoredApp(
     val addedAtMillis: Long,
 )
 
+enum class ReasonLogType {
+    INITIAL,
+    CONTINUATION,
+}
+
+data class ReasonLogEntry(
+    val id: Long = 0L,
+    val packageName: String,
+    val appDisplayName: String,
+    val reason: String,
+    val durationMinutes: Int,
+    val type: ReasonLogType,
+    val createdAtWallMillis: Long,
+)
+
 data class AppSettings(
     val inactivityResetMinutes: Int = DEFAULT_INACTIVITY_RESET_MINUTES,
     val isDarkTheme: Boolean = true,

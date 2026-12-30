@@ -6,6 +6,7 @@ import com.why.app.data.local.AppSettingsEntity
 import com.why.app.data.local.EscalationStateDao
 import com.why.app.data.local.MonitoredAppDao
 import com.why.app.data.local.PendingChallengeDao
+import com.why.app.data.local.ReasonLogDao
 import com.why.app.data.local.RecentChallengeDao
 import com.why.app.data.local.RecentChallengeEntity
 import com.why.app.data.local.toEntity
@@ -13,10 +14,12 @@ import com.why.app.domain.model.AppSettings
 import com.why.app.domain.model.EscalationState
 import com.why.app.domain.model.MonitoredApp
 import com.why.app.domain.model.PendingChallenge
+import com.why.app.domain.model.ReasonLogEntry
 import com.why.app.domain.model.SessionState
 import com.why.app.domain.repository.EscalationRepository
 import com.why.app.domain.repository.MonitoredAppRepository
 import com.why.app.domain.repository.PendingChallengeRepository
+import com.why.app.domain.repository.ReasonLogRepository
 import com.why.app.domain.repository.RecentChallengeRepository
 import com.why.app.domain.repository.SessionRepository
 import com.why.app.domain.repository.SettingsRepository
@@ -169,5 +172,20 @@ class RecentChallengeRepositoryImpl @Inject constructor(
                 shownAtWallMillis = timestampWallMillis,
             ),
         )
+    }
+}
+
+@Singleton
+class ReasonLogRepositoryImpl @Inject constructor(
+    private val dao: ReasonLogDao,
+) : ReasonLogRepository {
+    override fun observeAll(): Flow<List<ReasonLogEntry>> =
+        dao.observeAll().map { list -> list.map { it.toDomain() } }
+
+    override suspend fun record(entry: ReasonLogEntry): Long =
+        dao.insert(entry.toEntity())
+
+    override suspend fun clearAll() {
+        dao.clearAll()
     }
 }

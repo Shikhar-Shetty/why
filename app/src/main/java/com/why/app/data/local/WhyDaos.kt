@@ -98,3 +98,15 @@ interface RecentChallengeDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(entity: RecentChallengeEntity)
 }
+
+@Dao
+interface ReasonLogDao {
+    @Query("SELECT * FROM reason_logs ORDER BY created_at_wall_millis DESC")
+    fun observeAll(): Flow<List<ReasonLogEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insert(entity: ReasonLogEntity): Long
+
+    @Query("DELETE FROM reason_logs")
+    suspend fun clearAll()
+}
