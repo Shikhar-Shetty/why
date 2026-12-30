@@ -1,3 +1,4 @@
 <resources>
     <string name="app_name">Why</string>
+    <string name="accessibility_service_description">Detects when a monitored app you selected is opened so Why can show your intention prompt or pending challenge. Why never reads screen text, keystrokes, passwords, or messages.</string>
 </resources>
