@@ -45,11 +45,8 @@ fun WhyAppIcon(
         Image(
             bitmap = bitmap,
             contentDescription = "$displayName icon",
-            modifier = modifier
-                .size(size)
-                .clip(shape)
-                .border(WhyTheme.spacing.hairline, colors.border, shape),
-            contentScale = ContentScale.Crop,
+            modifier = modifier.size(size),
+            contentScale = ContentScale.Fit,
         )
     } else {
         val initial = displayName.trim().firstOrNull()?.uppercaseChar()?.toString() ?: "?"
