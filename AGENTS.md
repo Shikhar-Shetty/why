@@ -7,8 +7,9 @@ WHY is a native Android digital-wellbeing app. It asks users to pause and state 
 WHY introduces increasing friction for repeated continued use. It must help users make intentional choices, not trap or punish them.
 
 Before making changes, read:
-- `INIT.md` for the existing project setup and conventions.
-- `Design.md` for the approved visual and interaction design.
+- `docs/INIT.md` for the existing project setup and conventions.
+- `docs/DESIGN.md` for the approved visual and interaction design.
+- `docs/IMPLEMENTATION-PLAN.md` for the phased build plan.
 
 Do not redo initialization, change the established stack, or introduce a competing design system.
 
@@ -88,17 +89,25 @@ Prefer clear interfaces and explicit state transitions. Avoid unnecessary abstra
 - Test timing, escalation, recovery, and permission behaviour—not just the happy-path UI.
 - Do not invent unresolved product decisions. Ask before making choices that materially affect user experience or architecture.
 
+## Confirmed product decisions
+
+- **Difficulty progression:** 5 levels (`1` to `5`), scaling up one level per completed challenge followed by continued use, capped at `5`.
+- **Challenge engine & catalogue:** Extensible `ChallengeProvider` architecture with a large pool of randomized challenges per level (tracking recently shown IDs to avoid back-to-back repeats):
+  - Level 1: Punctuated phrase re-typing (deliberate punctuation to slow mindless tapping).
+  - Level 2: Word unscramble / anagram puzzle.
+  - Level 3: Mental math / number pattern puzzle.
+  - Level 4: Memory sequence recall (flash and reproduce in order).
+  - Level 5: Hard mixed punctuated phrase / multi-step brain challenge (with mixed case, numbers, and symbols).
+- **Reason input (initial & post-expiry):** Free-text input with **one** quick-select option: **“I don't know”** (creates no session, does not escalate, navigates Home).
+- **Session duration bounds:** `1–60` minutes (presets `2, 5, 10, 15, 30` minutes + custom value).
+- **Global inactivity-reset bounds:** `5–240` minutes (default `30` minutes; single global setting, no per-app reset settings).
+- **Supported Android baseline:** `minSdk = 26` (Android 8.0), `compileSdk = 36`, `targetSdk = 36`.
+
 ## Decisions still open
 
 Do not treat these as finalized:
-- Initial challenge types and their content.
-- Exact difficulty progression and maximum level.
-- Challenge selection strategy.
-- Whether the post-expiry reason is free text, a selection, or both.
-- Allowed minimum and maximum session durations.
-- Allowed bounds for the global inactivity-reset setting.
 - Detailed usage statistics and history.
-- Exact supported Android versions and device policy.
+- Device-specific OEM battery/background policy guidance.
 
 When implementation depends on one of these decisions, raise the question rather than silently hard-coding an arbitrary answer.
 Commit every code change automatically using clean, professional, descriptive commit messages that follow conventional commit standards. Never push changes to the remote repository unless explicitly instructed. Do not include any `Co-authored-by` or `Authored-by` trailers in commit messages.
