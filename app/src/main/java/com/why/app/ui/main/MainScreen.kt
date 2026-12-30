@@ -1,5 +1,6 @@
 package com.why.app.ui.main
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -14,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -22,7 +24,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
+import com.why.app.R
 import com.why.app.domain.model.AppSettings
 import com.why.app.domain.model.MonitoringStatus
 import com.why.app.ui.components.WhyButton
@@ -30,6 +36,7 @@ import com.why.app.ui.components.WhyButtonVariant
 import com.why.app.ui.components.WhyDivider
 import com.why.app.ui.components.WhySectionHeader
 import com.why.app.ui.components.WhyTextField
+import com.why.app.ui.components.WhyThemeToggleButton
 import com.why.app.ui.components.WhyTopBar
 import com.why.app.ui.theme.WhyTheme
 
@@ -60,11 +67,19 @@ fun MainScreen(
                 MainTab.APPS -> "${uiState.monitoredApps.size} selected"
                 MainTab.SETTINGS -> "reset · ${uiState.settings.inactivityResetMinutes}m"
             },
+            leading = {
+                Image(
+                    painter = painterResource(id = R.drawable.why_logo_mark),
+                    contentDescription = "Why logo",
+                    modifier = Modifier.size(width = 34.dp, height = 22.dp),
+                    contentScale = ContentScale.Fit,
+                    colorFilter = ColorFilter.tint(colors.textPrimary),
+                )
+            },
             trailing = {
-                WhyButton(
-                    label = if (uiState.settings.isDarkTheme) "Light" else "Dark",
+                WhyThemeToggleButton(
+                    isDarkTheme = uiState.settings.isDarkTheme,
                     onClick = onToggleTheme,
-                    variant = WhyButtonVariant.Secondary,
                 )
             },
         )

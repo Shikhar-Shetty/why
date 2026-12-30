@@ -18,6 +18,7 @@ fun WhyTopBar(
     title: String,
     modifier: Modifier = Modifier,
     metaLabel: String? = null,
+    leading: (@Composable () -> Unit)? = null,
     trailing: (@Composable () -> Unit)? = null,
 ) {
     val colors = WhyTheme.colors
@@ -37,16 +38,24 @@ fun WhyTopBar(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(WhyTheme.spacing.xxs)) {
-                BasicText(
-                    text = title,
-                    style = WhyTheme.typography.title.copy(color = colors.textPrimary),
-                )
-                if (metaLabel != null) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(WhyTheme.spacing.sm),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (leading != null) {
+                    leading()
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(WhyTheme.spacing.xxs)) {
                     BasicText(
-                        text = metaLabel.uppercase(),
-                        style = WhyTheme.typography.monoLabel.copy(color = colors.textTertiary),
+                        text = title,
+                        style = WhyTheme.typography.title.copy(color = colors.textPrimary),
                     )
+                    if (metaLabel != null) {
+                        BasicText(
+                            text = metaLabel.uppercase(),
+                            style = WhyTheme.typography.monoLabel.copy(color = colors.textTertiary),
+                        )
+                    }
                 }
             }
             if (trailing != null) {
