@@ -1,15 +1,20 @@
 package com.why.app.ui.main
 
+import android.graphics.drawable.Drawable
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -21,24 +26,39 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.why.app.R
 import com.why.app.domain.model.AppSettings
 import com.why.app.domain.model.MonitoringStatus
+import com.why.app.domain.model.ReasonLogType
+import com.why.app.ui.components.WhyAppIcon
+import com.why.app.ui.components.WhyAppsNavIcon
 import com.why.app.ui.components.WhyButton
 import com.why.app.ui.components.WhyButtonVariant
 import com.why.app.ui.components.WhyDivider
+import com.why.app.ui.components.WhyHomeNavIcon
+import com.why.app.ui.components.WhyReviewNavIcon
 import com.why.app.ui.components.WhySectionHeader
+import com.why.app.ui.components.WhySettingsNavIcon
 import com.why.app.ui.components.WhyTextField
 import com.why.app.ui.components.WhyThemeToggleButton
 import com.why.app.ui.components.WhyTopBar
 import com.why.app.ui.theme.WhyTheme
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 @Composable
 fun MainScreen(
@@ -50,6 +70,8 @@ fun MainScreen(
     onRefreshApps: () -> Unit,
     onToggleTheme: () -> Unit,
     onUpdateInactivityReset: (Int) -> Unit,
+    onClearReasonLogs: () -> Unit,
+    loadAppIcon: (String) -> Drawable?,
     modifier: Modifier = Modifier,
 ) {
     val colors = WhyTheme.colors
@@ -65,6 +87,7 @@ fun MainScreen(
             metaLabel = when (uiState.selectedTab) {
                 MainTab.HOME -> "monitoring · ${uiState.monitoringStatus.name.lowercase().replace('_', ' ')}"
                 MainTab.APPS -> "${uiState.monitoredApps.size} selected"
+                MainTab.REVIEW -> "${uiState.reasonLogs.size} logged"
                 MainTab.SETTINGS -> "reset · ${uiState.settings.inactivityResetMinutes}m"
             },
             leading = {
@@ -88,14 +111,21 @@ fun MainScreen(
             when (uiState.selectedTab) {
                 MainTab.HOME -> HomeDashboardContent(
                     uiState = uiState,
+                    loadAppIcon = loadAppIcon,
                     onOpenAccessibilitySettings = onOpenAccessibilitySettings,
                     onManageApps = { onSelectTab(MainTab.APPS) },
                 )
                 MainTab.APPS -> AppsPickerContent(
                     uiState = uiState,
+                    loadAppIcon = loadAppIcon,
                     onSearchQueryChange = onSearchQueryChange,
                     onToggleApp = onToggleAppMonitored,
                     onRefresh = onRefreshApps,
+                )
+                MainTab.REVIEW -> ReviewLogsContent(
+                    uiState = uiState,
+                    loadAppIcon = loadAppIcon,
+                    onClearLogs = onClearReasonLogs,
                 )
                 MainTab.SETTINGS -> SettingsContent(
                     uiState = uiState,
@@ -117,6 +147,7 @@ fun MainScreen(
 @Composable
 private fun HomeDashboardContent(
     uiState: MainUiState,
+    loadAppIcon: (String) -> Drawable?,
     onOpenAccessibilitySettings: () -> Unit,
     onManageApps: () -> Unit,
 ) {
@@ -255,9 +286,15 @@ private fun HomeDashboardContent(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(vertical = spacing.sm),
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                        horizontalArrangement = Arrangement.spacedBy(spacing.sm),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
+                        WhyAppIcon(
+                            packageName = app.packageName,
+                            displayName = app.displayName,
+                            loadIcon = loadAppIcon,
+                            size = 36.dp,
+                        )
                         Column(
                             modifier = Modifier.weight(1f),
                             verticalArrangement = Arrangement.spacedBy(spacing.xxs),
@@ -292,6 +329,7 @@ private fun HomeDashboardContent(
 @Composable
 private fun AppsPickerContent(
     uiState: MainUiState,
+    loadAppIcon: (String) -> Drawable?,
     onSearchQueryChange: (String) -> Unit,
     onToggleApp: (InstalledAppRow) -> Unit,
     onRefresh: () -> Unit,
@@ -299,9 +337,7 @@ private fun AppsPickerContent(
     val colors = WhyTheme.colors
     val spacing = WhyTheme.spacing
 
-    Column(
-        modifier = Modifier.fillMaxSize(),
-    ) {
+    Column(modifier = Modifier.fillMaxSize()) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -347,9 +383,15 @@ private fun AppsPickerContent(
                                 .fillMaxWidth()
                                 .clickable { onToggleApp(app) }
                                 .padding(vertical = spacing.sm),
-                            horizontalArrangement = Arrangement.SpaceBetween,
+                            horizontalArrangement = Arrangement.spacedBy(spacing.sm),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
+                            WhyAppIcon(
+                                packageName = app.packageName,
+                                displayName = app.displayName,
+                                loadIcon = loadAppIcon,
+                                size = 38.dp,
+                            )
                             Column(
                                 modifier = Modifier.weight(1f),
                                 verticalArrangement = Arrangement.spacedBy(spacing.xxs),
@@ -363,7 +405,6 @@ private fun AppsPickerContent(
                                     style = WhyTheme.typography.monoValue.copy(color = colors.textTertiary),
                                 )
                             }
-                            Spacer(modifier = Modifier.width(spacing.sm))
                             Box(
                                 modifier = Modifier
                                     .clip(WhyTheme.shapes.subtle)
@@ -388,6 +429,214 @@ private fun AppsPickerContent(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun ReviewLogsContent(
+    uiState: MainUiState,
+    loadAppIcon: (String) -> Drawable?,
+    onClearLogs: () -> Unit,
+) {
+    val colors = WhyTheme.colors
+    val spacing = WhyTheme.spacing
+    val formatter = remember { SimpleDateFormat("MMM d · HH:mm", Locale.getDefault()) }
+
+    val totalLogs = uiState.reasonLogs.size
+    val totalMinutes = uiState.reasonLogs.sumOf { it.durationMinutes }
+    val maxCount = uiState.topAppStats.maxOfOrNull { it.count }?.coerceAtLeast(1) ?: 1
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(horizontal = spacing.screenHorizontal, vertical = spacing.lg),
+        verticalArrangement = Arrangement.spacedBy(spacing.lg),
+    ) {
+        item(key = "summary_metrics") {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(spacing.xs),
+            ) {
+                MetricBox(
+                    label = "CHECK-INS",
+                    value = totalLogs.toString(),
+                    modifier = Modifier.weight(1f),
+                )
+                MetricBox(
+                    label = "INTENDED MIN",
+                    value = "${totalMinutes}m",
+                    modifier = Modifier.weight(1f),
+                )
+                MetricBox(
+                    label = "APPS LOGGED",
+                    value = uiState.reasonLogs.map { it.packageName }.distinct().size.toString(),
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        }
+
+        if (uiState.topAppStats.isNotEmpty()) {
+            item(key = "bar_chart") {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .border(spacing.hairline, colors.border, WhyTheme.shapes.subtle)
+                        .background(colors.surface)
+                        .padding(spacing.md),
+                    verticalArrangement = Arrangement.spacedBy(spacing.sm),
+                ) {
+                    WhySectionHeader(text = "Top apps by check-ins")
+                    uiState.topAppStats.forEach { stat ->
+                        val fraction = (stat.count.toFloat() / maxCount.toFloat()).coerceIn(0.06f, 1f)
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                BasicText(
+                                    text = stat.appDisplayName,
+                                    style = WhyTheme.typography.bodyMuted.copy(color = colors.textPrimary),
+                                )
+                                BasicText(
+                                    text = "${stat.count} · ${stat.totalMinutes}m",
+                                    style = WhyTheme.typography.monoValue.copy(color = colors.textSecondary),
+                                )
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(6.dp)
+                                    .background(colors.divider),
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth(fraction)
+                                        .fillMaxHeight()
+                                        .background(colors.accent),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        item(key = "logs_header") {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                WhySectionHeader(text = "Reason history")
+                if (uiState.reasonLogs.isNotEmpty()) {
+                    WhyButton(
+                        label = "Clear",
+                        onClick = onClearLogs,
+                        variant = WhyButtonVariant.Ghost,
+                    )
+                }
+            }
+        }
+
+        if (uiState.reasonLogs.isEmpty()) {
+            item(key = "empty_logs") {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .border(spacing.hairline, colors.border, WhyTheme.shapes.subtle)
+                        .padding(spacing.lg),
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(spacing.xxs)) {
+                        BasicText(
+                            text = "No reasons logged yet.",
+                            style = WhyTheme.typography.heading.copy(color = colors.textPrimary),
+                        )
+                        BasicText(
+                            text = "Every reason you submit when opening or continuing a monitored app is saved locally here.",
+                            style = WhyTheme.typography.bodyMuted.copy(color = colors.textSecondary),
+                        )
+                    }
+                }
+            }
+        } else {
+            items(uiState.reasonLogs, key = { it.id }) { entry ->
+                val dateLabel = remember(entry.createdAtWallMillis) {
+                    formatter.format(Date(entry.createdAtWallMillis))
+                }
+                val kindLabel = if (entry.type == ReasonLogType.CONTINUATION) "CONTINUED" else "INITIAL"
+
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = spacing.sm),
+                        horizontalArrangement = Arrangement.spacedBy(spacing.sm),
+                        verticalAlignment = Alignment.Top,
+                    ) {
+                        WhyAppIcon(
+                            packageName = entry.packageName,
+                            displayName = entry.appDisplayName,
+                            loadIcon = loadAppIcon,
+                            size = 32.dp,
+                        )
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                BasicText(
+                                    text = entry.appDisplayName,
+                                    style = WhyTheme.typography.heading.copy(color = colors.textPrimary),
+                                )
+                                BasicText(
+                                    text = "${entry.durationMinutes}m",
+                                    style = WhyTheme.typography.monoValue.copy(color = colors.textPrimary),
+                                )
+                            }
+                            BasicText(
+                                text = entry.reason,
+                                style = WhyTheme.typography.body.copy(color = colors.textSecondary),
+                            )
+                            BasicText(
+                                text = "$kindLabel · $dateLabel",
+                                style = WhyTheme.typography.monoLabel.copy(color = colors.textTertiary),
+                            )
+                        }
+                    }
+                    WhyDivider()
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MetricBox(
+    label: String,
+    value: String,
+    modifier: Modifier = Modifier,
+) {
+    val colors = WhyTheme.colors
+    val spacing = WhyTheme.spacing
+
+    Column(
+        modifier = modifier
+            .border(spacing.hairline, colors.border, WhyTheme.shapes.subtle)
+            .background(colors.surface)
+            .padding(spacing.sm),
+        verticalArrangement = Arrangement.spacedBy(spacing.xxs),
+    ) {
+        BasicText(
+            text = value,
+            style = WhyTheme.typography.title.copy(color = colors.textPrimary),
+        )
+        BasicText(
+            text = label,
+            style = WhyTheme.typography.monoLabel.copy(color = colors.textTertiary),
+        )
     }
 }
 
@@ -480,7 +729,7 @@ private fun SettingsContent(
             Column(verticalArrangement = Arrangement.spacedBy(spacing.sm)) {
                 WhySectionHeader(text = "Permissions & privacy")
                 BasicText(
-                    text = "Why uses Android's Accessibility Service strictly to detect package-change events for apps you select. It has no internet permission and never reads window text, keystrokes, passwords, messages, or screenshots.",
+                    text = "Why works 100% offline with zero internet permission. It uses Android's Accessibility Service strictly to detect package-change events for apps you select and never reads screen text, keystrokes, passwords, messages, or screenshots.",
                     style = WhyTheme.typography.bodyMuted.copy(color = colors.textSecondary),
                 )
                 BasicText(
@@ -509,31 +758,55 @@ private fun WhyBottomNavBar(
         modifier = Modifier
             .fillMaxWidth()
             .background(colors.background)
-            .padding(horizontal = spacing.md, vertical = spacing.xs),
-        horizontalArrangement = Arrangement.spacedBy(spacing.xs),
+            .padding(horizontal = spacing.lg, vertical = spacing.xs),
+        horizontalArrangement = Arrangement.SpaceEvenly,
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         MainTab.entries.forEach { tab ->
             val selected = tab == selectedTab
+            val interactionSource = remember { MutableInteractionSource() }
+            val containerColor by animateColorAsState(
+                targetValue = if (selected) colors.surfaceElevated else Color.Transparent,
+                animationSpec = tween(durationMillis = 150),
+                label = "NavBg",
+            )
+            val borderColor by animateColorAsState(
+                targetValue = if (selected) colors.borderStrong else Color.Transparent,
+                animationSpec = tween(durationMillis = 150),
+                label = "NavBorder",
+            )
+            val iconTint by animateColorAsState(
+                targetValue = if (selected) colors.textPrimary else colors.textTertiary,
+                animationSpec = tween(durationMillis = 150),
+                label = "NavIcon",
+            )
+
             Box(
                 modifier = Modifier
-                    .weight(1f)
-                    .height(44.dp)
+                    .width(56.dp)
+                    .height(42.dp)
                     .clip(WhyTheme.shapes.control)
-                    .background(if (selected) colors.surfaceElevated else colors.background)
+                    .background(containerColor)
                     .border(
                         width = spacing.hairline,
-                        color = if (selected) colors.borderStrong else colors.background,
+                        color = borderColor,
                         shape = WhyTheme.shapes.control,
                     )
-                    .clickable { onSelectTab(tab) },
+                    .semantics { contentDescription = tab.contentDescription }
+                    .clickable(
+                        role = Role.Tab,
+                        interactionSource = interactionSource,
+                        indication = null,
+                        onClick = { onSelectTab(tab) },
+                    ),
                 contentAlignment = Alignment.Center,
             ) {
-                BasicText(
-                    text = tab.label.uppercase(),
-                    style = WhyTheme.typography.monoLabel.copy(
-                        color = if (selected) colors.textPrimary else colors.textTertiary,
-                    ),
-                )
+                when (tab) {
+                    MainTab.HOME -> WhyHomeNavIcon(tint = iconTint)
+                    MainTab.APPS -> WhyAppsNavIcon(tint = iconTint)
+                    MainTab.REVIEW -> WhyReviewNavIcon(tint = iconTint)
+                    MainTab.SETTINGS -> WhySettingsNavIcon(tint = iconTint)
+                }
             }
         }
     }

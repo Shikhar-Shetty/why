@@ -1,5 +1,6 @@
 package com.why.app.ui.main
 
+import android.graphics.drawable.Drawable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.why.app.data.android.InstalledAppsProvider
@@ -10,11 +11,13 @@ import com.why.app.domain.model.EscalationState
 import com.why.app.domain.model.MonitoredApp
 import com.why.app.domain.model.MonitoringStatus
 import com.why.app.domain.model.PendingChallenge
+import com.why.app.domain.model.ReasonLogEntry
 import com.why.app.domain.model.SessionState
 import com.why.app.domain.policy.EscalationPolicy
 import com.why.app.domain.repository.EscalationRepository
 import com.why.app.domain.repository.MonitoredAppRepository
 import com.why.app.domain.repository.PendingChallengeRepository
+import com.why.app.domain.repository.ReasonLogRepository
 import com.why.app.domain.repository.SessionRepository
 import com.why.app.domain.repository.SettingsRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -26,9 +29,10 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
-enum class MainTab(val label: String) {
+enum class MainTab(val contentDescription: String) {
     HOME("Home"),
     APPS("Apps"),
+    REVIEW("Review"),
     SETTINGS("Settings"),
 }
 
@@ -37,6 +41,13 @@ data class InstalledAppRow(
     val displayName: String,
     val isMonitored: Boolean,
     val escalationLevel: Int,
+)
+
+data class AppReasonStat(
+    val packageName: String,
+    val appDisplayName: String,
+    val count: Int,
+    val totalMinutes: Int,
 )
 
 data class MainUiState(
@@ -50,6 +61,8 @@ data class MainUiState(
     val installedApps: List<InstalledAppRow> = emptyList(),
     val appSearchQuery: String = "",
     val isLoadingApps: Boolean = false,
+    val reasonLogs: List<ReasonLogEntry> = emptyList(),
+    val topAppStats: List<AppReasonStat> = emptyList(),
 )
 
 @HiltViewModel
@@ -59,6 +72,7 @@ class MainViewModel @Inject constructor(
     private val sessionRepository: SessionRepository,
     private val escalationRepository: EscalationRepository,
     private val pendingChallengeRepository: PendingChallengeRepository,
+    private val reasonLogRepository: ReasonLogRepository,
     private val escalationPolicy: EscalationPolicy,
     private val installedAppsProvider: InstalledAppsProvider,
     private val monitoringStatusProvider: MonitoringStatusProvider,
@@ -79,15 +93,23 @@ class MainViewModel @Inject constructor(
         BaseData(settings, status, monitored, session, challenges)
     }
 
+    private val appsAndLogs = combine(
+        launchableApps,
+        appSearchQuery,
+        isLoadingApps,
+        reasonLogRepository.observeAll(),
+    ) { installed, query, loading, logs ->
+        AppsAndLogsData(installed, query, loading, logs)
+    }
+
     val uiState: StateFlow<MainUiState> = combine(
         selectedTab,
         baseData,
         escalationRepository.observeAll(),
-        launchableApps,
-        combine(appSearchQuery, isLoadingApps) { q, loading -> q to loading },
-    ) { tab, base, escalations, installed, (query, loading) ->
+        appsAndLogs,
+    ) { tab, base, escalations, extra ->
         val escalationByPkg = escalations.associateBy { it.packageName }
-        val effectiveLevels = (base.monitored.map { it.packageName } + installed.map { it.packageName })
+        val effectiveLevels = (base.monitored.map { it.packageName } + extra.installed.map { it.packageName })
             .distinct()
             .associateWith { pkg ->
                 escalationPolicy.effectiveState(
@@ -98,8 +120,8 @@ class MainViewModel @Inject constructor(
             }
 
         val enabledSet = base.monitored.filter { it.isEnabled }.map { it.packageName }.toSet()
-        val normalizedQuery = query.trim().lowercase()
-        val filteredInstalled = installed
+        val normalizedQuery = extra.query.trim().lowercase()
+        val filteredInstalled = extra.installed
             .filter { app ->
                 normalizedQuery.isEmpty() ||
                     app.displayName.lowercase().contains(normalizedQuery) ||
@@ -114,6 +136,19 @@ class MainViewModel @Inject constructor(
                 )
             }
 
+        val stats = extra.logs
+            .groupBy { it.packageName }
+            .map { (pkg, entries) ->
+                AppReasonStat(
+                    packageName = pkg,
+                    appDisplayName = entries.first().appDisplayName,
+                    count = entries.size,
+                    totalMinutes = entries.sumOf { it.durationMinutes },
+                )
+            }
+            .sortedWith(compareByDescending<AppReasonStat> { it.count }.thenByDescending { it.totalMinutes })
+            .take(5)
+
         MainUiState(
             selectedTab = tab,
             settings = base.settings,
@@ -123,8 +158,10 @@ class MainViewModel @Inject constructor(
             unresolvedChallenges = base.challenges,
             escalationLevels = effectiveLevels,
             installedApps = filteredInstalled,
-            appSearchQuery = query,
-            isLoadingApps = loading,
+            appSearchQuery = extra.query,
+            isLoadingApps = extra.loading,
+            reasonLogs = extra.logs,
+            topAppStats = stats,
         )
     }.stateIn(
         scope = viewModelScope,
@@ -135,6 +172,9 @@ class MainViewModel @Inject constructor(
     init {
         refreshInstalledApps()
     }
+
+    fun getAppIcon(packageName: String): Drawable? =
+        installedAppsProvider.getAppIcon(packageName)
 
     fun selectTab(tab: MainTab) {
         selectedTab.value = tab
@@ -197,11 +237,24 @@ class MainViewModel @Inject constructor(
         }
     }
 
+    fun clearReasonLogs() {
+        viewModelScope.launch {
+            reasonLogRepository.clearAll()
+        }
+    }
+
     private data class BaseData(
         val settings: AppSettings,
         val status: MonitoringStatus,
         val monitored: List<MonitoredApp>,
         val session: SessionState?,
         val challenges: List<PendingChallenge>,
+    )
+
+    private data class AppsAndLogsData(
+        val installed: List<LaunchableApp>,
+        val query: String,
+        val loading: Boolean,
+        val logs: List<ReasonLogEntry>,
     )
 }
