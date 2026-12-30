@@ -56,4 +56,14 @@ class ChallengeEngineTest {
         val normalizedPrompt = instance.prompt.replace(" ", "").lowercase()
         assertNotEquals(instance.expectedAnswer, normalizedPrompt)
     }
+
+    @Test
+    fun typedPhraseVerify_normalizesSmartQuotesDashesAndMiddleDots() {
+        val provider = PunctuatedTypingProvider(Random(1))
+        val instance = provider.generate(level = 1, excludeIds = emptySet()).copy(
+            expectedAnswer = "Wait - don't \"scroll\" now!",
+        )
+        val phoneKeyboardInput = "Wait·—·don\u2019t·\u201Cscroll\u201D·now! "
+        assertEquals(ChallengeResult.Passed, provider.verify(instance, phoneKeyboardInput))
+    }
 }

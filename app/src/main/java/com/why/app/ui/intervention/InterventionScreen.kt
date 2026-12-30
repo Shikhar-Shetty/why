@@ -21,6 +21,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.why.app.domain.model.SessionState
@@ -57,7 +58,7 @@ fun InterventionScreen(
             .statusBarsPadding()
             .navigationBarsPadding(),
     ) {
-        // Minimal header
+        // Minimal header (single exit control stays at the bottom to avoid redundancy)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -79,11 +80,6 @@ fun InterventionScreen(
                     style = WhyTheme.typography.monoLabel.copy(color = colors.textTertiary),
                 )
             }
-            WhyButton(
-                label = "Exit app",
-                onClick = onExitHome,
-                variant = WhyButtonVariant.Ghost,
-            )
         }
         WhyDivider()
 
@@ -277,10 +273,11 @@ private fun ChallengePromptContent(
             }
         }
 
-        val displayPrompt = if (isMemoryMode && !uiState.isMemorySequenceVisible) {
-            "• • •   • • •"
-        } else {
-            challenge.prompt
+        val isTypingMode = challenge.metadata["mode"] == "typing"
+        val displayPrompt = when {
+            isMemoryMode && !uiState.isMemorySequenceVisible -> "• • •   • • •"
+            isTypingMode -> challenge.prompt.replace(' ', '\u00B7')
+            else -> challenge.prompt
         }
 
         Box(
@@ -310,6 +307,8 @@ private fun ChallengePromptContent(
             label = "Answer",
             placeholder = if (challenge.metadata["mode"] == "math") "Enter number…" else "Enter your answer…",
             keyboardOptions = KeyboardOptions(
+                capitalization = KeyboardCapitalization.None,
+                autoCorrectEnabled = false,
                 keyboardType = if (challenge.metadata["mode"] == "math") KeyboardType.Number else KeyboardType.Text,
             ),
         )
