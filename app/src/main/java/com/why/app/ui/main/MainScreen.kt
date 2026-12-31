@@ -2,23 +2,27 @@ package com.why.app.ui.main
 
 import android.graphics.drawable.Drawable
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -28,17 +32,22 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 import com.why.app.R
 import com.why.app.domain.model.AppSettings
 import com.why.app.domain.model.MonitoringStatus
@@ -70,6 +79,7 @@ fun MainScreen(
     onRefreshApps: () -> Unit,
     onToggleTheme: () -> Unit,
     onUpdateInactivityReset: (Int) -> Unit,
+    onDeleteReasonLog: (Long) -> Unit,
     onClearReasonLogs: () -> Unit,
     loadAppIcon: (String) -> Drawable?,
     modifier: Modifier = Modifier,
@@ -125,6 +135,7 @@ fun MainScreen(
                 MainTab.REVIEW -> ReviewLogsContent(
                     uiState = uiState,
                     loadAppIcon = loadAppIcon,
+                    onDeleteLog = onDeleteReasonLog,
                     onClearLogs = onClearReasonLogs,
                 )
                 MainTab.SETTINGS -> SettingsContent(
@@ -436,6 +447,7 @@ private fun AppsPickerContent(
 private fun ReviewLogsContent(
     uiState: MainUiState,
     loadAppIcon: (String) -> Drawable?,
+    onDeleteLog: (Long) -> Unit,
     onClearLogs: () -> Unit,
 ) {
     val colors = WhyTheme.colors
@@ -529,7 +541,7 @@ private fun ReviewLogsContent(
                 WhySectionHeader(text = "Reason history")
                 if (uiState.reasonLogs.isNotEmpty()) {
                     WhyButton(
-                        label = "Clear",
+                        label = "Clear All",
                         onClick = onClearLogs,
                         variant = WhyButtonVariant.Ghost,
                     )
@@ -564,49 +576,57 @@ private fun ReviewLogsContent(
                 }
                 val kindLabel = if (entry.type == ReasonLogType.CONTINUATION) "CONTINUED" else "INITIAL"
 
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    Row(
+                SwipeRightToDeleteRow(
+                    onDelete = { onDeleteLog(entry.id) },
+                ) {
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(vertical = spacing.sm),
-                        horizontalArrangement = Arrangement.spacedBy(spacing.sm),
-                        verticalAlignment = Alignment.Top,
+                            .background(colors.background),
                     ) {
-                        WhyAppIcon(
-                            packageName = entry.packageName,
-                            displayName = entry.appDisplayName,
-                            loadIcon = loadAppIcon,
-                            size = 32.dp,
-                        )
-                        Column(
-                            modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = spacing.sm),
+                            horizontalArrangement = Arrangement.spacedBy(spacing.sm),
+                            verticalAlignment = Alignment.Top,
                         ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically,
+                            WhyAppIcon(
+                                packageName = entry.packageName,
+                                displayName = entry.appDisplayName,
+                                loadIcon = loadAppIcon,
+                                size = 32.dp,
+                            )
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
                             ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    BasicText(
+                                        text = entry.appDisplayName,
+                                        style = WhyTheme.typography.heading.copy(color = colors.textPrimary),
+                                    )
+                                    BasicText(
+                                        text = "${entry.durationMinutes}m",
+                                        style = WhyTheme.typography.monoValue.copy(color = colors.textPrimary),
+                                    )
+                                }
                                 BasicText(
-                                    text = entry.appDisplayName,
-                                    style = WhyTheme.typography.heading.copy(color = colors.textPrimary),
+                                    text = entry.reason,
+                                    style = WhyTheme.typography.body.copy(color = colors.textSecondary),
                                 )
                                 BasicText(
-                                    text = "${entry.durationMinutes}m",
-                                    style = WhyTheme.typography.monoValue.copy(color = colors.textPrimary),
+                                    text = "$kindLabel · $dateLabel",
+                                    style = WhyTheme.typography.monoLabel.copy(color = colors.textTertiary),
                                 )
                             }
-                            BasicText(
-                                text = entry.reason,
-                                style = WhyTheme.typography.body.copy(color = colors.textSecondary),
-                            )
-                            BasicText(
-                                text = "$kindLabel · $dateLabel",
-                                style = WhyTheme.typography.monoLabel.copy(color = colors.textTertiary),
-                            )
                         }
+                        WhyDivider()
                     }
-                    WhyDivider()
                 }
             }
         }
@@ -747,6 +767,68 @@ private fun SettingsContent(
 }
 
 @Composable
+private fun SwipeRightToDeleteRow(
+    onDelete: () -> Unit,
+    content: @Composable () -> Unit,
+) {
+    val colors = WhyTheme.colors
+    val density = LocalDensity.current
+    val scope = rememberCoroutineScope()
+    val offsetX = remember { Animatable(0f) }
+    val thresholdPx = with(density) { 96.dp.toPx() }
+    val maxDragPx = with(density) { 180.dp.toPx() }
+
+    Box(modifier = Modifier.fillMaxWidth()) {
+        if (offsetX.value > 0f) {
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .background(colors.destructive)
+                    .padding(horizontal = WhyTheme.spacing.md),
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                BasicText(
+                    text = "DELETE",
+                    style = WhyTheme.typography.monoLabel.copy(color = Color.White),
+                )
+            }
+        }
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .offset { IntOffset(offsetX.value.roundToInt(), 0) }
+                .draggable(
+                    orientation = Orientation.Horizontal,
+                    state = rememberDraggableState { delta ->
+                        scope.launch {
+                            val next = (offsetX.value + delta).coerceIn(0f, maxDragPx)
+                            offsetX.snapTo(next)
+                        }
+                    },
+                    onDragStopped = {
+                        scope.launch {
+                            if (offsetX.value >= thresholdPx) {
+                                offsetX.animateTo(
+                                    targetValue = maxDragPx * 2f,
+                                    animationSpec = tween(durationMillis = 150),
+                                )
+                                onDelete()
+                            } else {
+                                offsetX.animateTo(
+                                    targetValue = 0f,
+                                    animationSpec = tween(durationMillis = 160),
+                                )
+                            }
+                        }
+                    },
+                ),
+        ) {
+            content()
+        }
+    }
+}
+
+@Composable
 private fun WhyBottomNavBar(
     selectedTab: MainTab,
     onSelectTab: (MainTab) -> Unit,
@@ -765,16 +847,6 @@ private fun WhyBottomNavBar(
         MainTab.entries.forEach { tab ->
             val selected = tab == selectedTab
             val interactionSource = remember { MutableInteractionSource() }
-            val containerColor by animateColorAsState(
-                targetValue = if (selected) colors.surfaceElevated else Color.Transparent,
-                animationSpec = tween(durationMillis = 150),
-                label = "NavBg",
-            )
-            val borderColor by animateColorAsState(
-                targetValue = if (selected) colors.borderStrong else Color.Transparent,
-                animationSpec = tween(durationMillis = 150),
-                label = "NavBorder",
-            )
             val iconTint by animateColorAsState(
                 targetValue = if (selected) colors.textPrimary else colors.textTertiary,
                 animationSpec = tween(durationMillis = 150),
@@ -785,13 +857,6 @@ private fun WhyBottomNavBar(
                 modifier = Modifier
                     .width(56.dp)
                     .height(42.dp)
-                    .clip(WhyTheme.shapes.control)
-                    .background(containerColor)
-                    .border(
-                        width = spacing.hairline,
-                        color = borderColor,
-                        shape = WhyTheme.shapes.control,
-                    )
                     .semantics { contentDescription = tab.contentDescription }
                     .clickable(
                         role = Role.Tab,

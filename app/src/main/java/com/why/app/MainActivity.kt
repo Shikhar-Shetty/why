@@ -58,6 +58,7 @@ class MainActivity : ComponentActivity() {
                     onRefreshApps = viewModel::refreshInstalledApps,
                     onToggleTheme = viewModel::toggleTheme,
                     onUpdateInactivityReset = viewModel::updateInactivityResetMinutes,
+                    onDeleteReasonLog = viewModel::deleteReasonLog,
                     onClearReasonLogs = viewModel::clearReasonLogs,
                     loadAppIcon = viewModel::getAppIcon,
                 )

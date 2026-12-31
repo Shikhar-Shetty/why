@@ -237,6 +237,12 @@ class MainViewModel @Inject constructor(
         }
     }
 
+    fun deleteReasonLog(id: Long) {
+        viewModelScope.launch {
+            reasonLogRepository.deleteById(id)
+        }
+    }
+
     fun clearReasonLogs() {
         viewModelScope.launch {
             reasonLogRepository.clearAll()

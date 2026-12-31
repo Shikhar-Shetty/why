@@ -185,6 +185,10 @@ class ReasonLogRepositoryImpl @Inject constructor(
     override suspend fun record(entry: ReasonLogEntry): Long =
         dao.insert(entry.toEntity())
 
+    override suspend fun deleteById(id: Long) {
+        dao.deleteById(id)
+    }
+
     override suspend fun clearAll() {
         dao.clearAll()
     }

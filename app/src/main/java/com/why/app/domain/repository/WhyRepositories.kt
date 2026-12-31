@@ -55,5 +55,6 @@ interface RecentChallengeRepository {
 interface ReasonLogRepository {
     fun observeAll(): Flow<List<ReasonLogEntry>>
     suspend fun record(entry: ReasonLogEntry): Long
+    suspend fun deleteById(id: Long)
     suspend fun clearAll()
 }

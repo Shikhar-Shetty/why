@@ -107,6 +107,9 @@ interface ReasonLogDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(entity: ReasonLogEntity): Long
 
+    @Query("DELETE FROM reason_logs WHERE id = :id")
+    suspend fun deleteById(id: Long)
+
     @Query("DELETE FROM reason_logs")
     suspend fun clearAll()
 }
