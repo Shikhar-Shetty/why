@@ -7,7 +7,6 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
     entities = [
-        WhyEntryEntity::class,
         MonitoredAppEntity::class,
         AppSettingsEntity::class,
         ActiveSessionEntity::class,
@@ -16,11 +15,10 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         RecentChallengeEntity::class,
         ReasonLogEntity::class,
     ],
-    version = 4,
+    version = 5,
     exportSchema = true,
 )
 abstract class WhyDatabase : RoomDatabase() {
-    abstract fun whyEntryDao(): WhyEntryDao
     abstract fun monitoredAppDao(): MonitoredAppDao
     abstract fun appSettingsDao(): AppSettingsDao
     abstract fun activeSessionDao(): ActiveSessionDao
@@ -135,6 +133,12 @@ abstract class WhyDatabase : RoomDatabase() {
                 db.execSQL(
                     "ALTER TABLE `escalation_states` ADD COLUMN `cycle_started_wall_millis` INTEGER NOT NULL DEFAULT 0",
                 )
+            }
+        }
+
+        val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("DROP TABLE IF EXISTS `why_entries`")
             }
         }
     }

@@ -10,7 +10,6 @@ import com.why.app.data.local.PendingChallengeDao
 import com.why.app.data.local.ReasonLogDao
 import com.why.app.data.local.RecentChallengeDao
 import com.why.app.data.local.WhyDatabase
-import com.why.app.data.local.WhyEntryDao
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -35,12 +34,9 @@ object DatabaseModule {
             WhyDatabase.MIGRATION_1_2,
             WhyDatabase.MIGRATION_2_3,
             WhyDatabase.MIGRATION_3_4,
+            WhyDatabase.MIGRATION_4_5,
         )
         .build()
-
-    @Provides
-    fun provideWhyEntryDao(database: WhyDatabase): WhyEntryDao =
-        database.whyEntryDao()
 
     @Provides
     fun provideMonitoredAppDao(database: WhyDatabase): MonitoredAppDao =

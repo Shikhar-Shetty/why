@@ -7,7 +7,6 @@ import com.why.app.data.repository.ReasonLogRepositoryImpl
 import com.why.app.data.repository.RecentChallengeRepositoryImpl
 import com.why.app.data.repository.SessionRepositoryImpl
 import com.why.app.data.repository.SettingsRepositoryImpl
-import com.why.app.data.repository.WhyEntryRepositoryImpl
 import com.why.app.domain.repository.EscalationRepository
 import com.why.app.domain.repository.MonitoredAppRepository
 import com.why.app.domain.repository.PendingChallengeRepository
@@ -15,7 +14,6 @@ import com.why.app.domain.repository.ReasonLogRepository
 import com.why.app.domain.repository.RecentChallengeRepository
 import com.why.app.domain.repository.SessionRepository
 import com.why.app.domain.repository.SettingsRepository
-import com.why.app.domain.repository.WhyEntryRepository
 import dagger.Binds
 import dagger.Module
 import dagger.hilt.InstallIn
@@ -25,10 +23,6 @@ import javax.inject.Singleton
 @Module
 @InstallIn(SingletonComponent::class)
 abstract class RepositoryModule {
-
-    @Binds
-    @Singleton
-    abstract fun bindWhyEntryRepository(impl: WhyEntryRepositoryImpl): WhyEntryRepository
 
     @Binds
     @Singleton
