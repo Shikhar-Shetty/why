@@ -71,6 +71,7 @@ data class EscalationState(
     val level: Int = MIN_LEVEL,
     val lastUsedWallMillis: Long = 0L,
     val lastCompletedChallengeId: String? = null,
+    val cycleStartedWallMillis: Long = 0L,
 ) {
     init {
         require(level in MIN_LEVEL..MAX_LEVEL) {

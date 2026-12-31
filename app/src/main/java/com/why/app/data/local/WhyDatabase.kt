@@ -16,7 +16,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         RecentChallengeEntity::class,
         ReasonLogEntity::class,
     ],
-    version = 3,
+    version = 4,
     exportSchema = true,
 )
 abstract class WhyDatabase : RoomDatabase() {
@@ -126,6 +126,14 @@ abstract class WhyDatabase : RoomDatabase() {
                         `created_at_wall_millis` INTEGER NOT NULL
                     )
                     """.trimIndent(),
+                )
+            }
+        }
+
+        val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "ALTER TABLE `escalation_states` ADD COLUMN `cycle_started_wall_millis` INTEGER NOT NULL DEFAULT 0",
                 )
             }
         }

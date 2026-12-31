@@ -113,12 +113,15 @@ data class EscalationStateEntity(
     val lastUsedWallMillis: Long,
     @ColumnInfo(name = "last_completed_challenge_id")
     val lastCompletedChallengeId: String?,
+    @ColumnInfo(name = "cycle_started_wall_millis")
+    val cycleStartedWallMillis: Long = 0L,
 ) {
     fun toDomain(): EscalationState = EscalationState(
         packageName = packageName,
         level = level.coerceIn(EscalationState.MIN_LEVEL, EscalationState.MAX_LEVEL),
         lastUsedWallMillis = lastUsedWallMillis,
         lastCompletedChallengeId = lastCompletedChallengeId,
+        cycleStartedWallMillis = cycleStartedWallMillis,
     )
 }
 
@@ -127,6 +130,7 @@ fun EscalationState.toEntity(): EscalationStateEntity = EscalationStateEntity(
     level = level,
     lastUsedWallMillis = lastUsedWallMillis,
     lastCompletedChallengeId = lastCompletedChallengeId,
+    cycleStartedWallMillis = cycleStartedWallMillis,
 )
 
 @Entity(tableName = "pending_challenges")

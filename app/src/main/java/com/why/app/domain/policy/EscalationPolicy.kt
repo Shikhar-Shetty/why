@@ -3,17 +3,35 @@ package com.why.app.domain.policy
 import com.why.app.domain.clock.WallClock
 import com.why.app.domain.model.EscalationState
 
-/**
- * Tracks per-app challenge escalation (levels 1..5) and applies the global inactivity reset
- * using real elapsed wall-clock time.
- */
 class EscalationPolicy(
     private val wallClock: WallClock,
 ) {
-    /**
-     * Computes the effective escalation state for [packageName], resetting to level 1 if
-     * real elapsed inactivity meets or exceeds [inactivityResetMinutes].
-     */
+    fun isCycleExpired(
+        current: EscalationState?,
+        globalResetMinutes: Int,
+        nowWallMillis: Long = wallClock.currentTimeMillis(),
+    ): Boolean {
+        if (current == null || current.cycleStartedWallMillis <= 0L) {
+            return false
+        }
+        val thresholdMillis = globalResetMinutes.toLong() * MILLIS_PER_MINUTE
+        val elapsedMillis = (nowWallMillis - current.cycleStartedWallMillis).coerceAtLeast(0L)
+        return elapsedMillis >= thresholdMillis
+    }
+
+    fun remainingCycleMillis(
+        current: EscalationState?,
+        globalResetMinutes: Int,
+        nowWallMillis: Long = wallClock.currentTimeMillis(),
+    ): Long? {
+        if (current == null || current.cycleStartedWallMillis <= 0L) {
+            return null
+        }
+        val thresholdMillis = globalResetMinutes.toLong() * MILLIS_PER_MINUTE
+        val elapsedMillis = (nowWallMillis - current.cycleStartedWallMillis).coerceAtLeast(0L)
+        return (thresholdMillis - elapsedMillis).coerceAtLeast(0L)
+    }
+
     fun effectiveState(
         current: EscalationState?,
         packageName: String,
@@ -25,27 +43,46 @@ class EscalationPolicy(
                 packageName = packageName,
                 level = EscalationState.MIN_LEVEL,
                 lastUsedWallMillis = 0L,
+                cycleStartedWallMillis = 0L,
             )
         }
 
-        val resetThresholdMillis = inactivityResetMinutes.toLong() * MILLIS_PER_MINUTE
-        val elapsedMillis = (nowWallMillis - current.lastUsedWallMillis).coerceAtLeast(0L)
-        return if (current.lastUsedWallMillis > 0L && elapsedMillis >= resetThresholdMillis) {
+        return if (isCycleExpired(current, inactivityResetMinutes, nowWallMillis)) {
             EscalationState(
                 packageName = packageName,
                 level = EscalationState.MIN_LEVEL,
                 lastUsedWallMillis = current.lastUsedWallMillis,
                 lastCompletedChallengeId = null,
+                cycleStartedWallMillis = 0L,
             )
         } else {
             current
         }
     }
 
-    /**
-     * Returns the updated state after completing [challengeId] and choosing to continue.
-     * Idempotent: completing the same [challengeId] twice will never double-escalate.
-     */
+    fun onSessionStarted(
+        current: EscalationState?,
+        packageName: String,
+        globalResetMinutes: Int,
+        nowWallMillis: Long = wallClock.currentTimeMillis(),
+    ): EscalationState {
+        val effective = effectiveState(
+            current = current,
+            packageName = packageName,
+            inactivityResetMinutes = globalResetMinutes,
+            nowWallMillis = nowWallMillis,
+        )
+        val cycleStart = if (effective.cycleStartedWallMillis > 0L) {
+            effective.cycleStartedWallMillis
+        } else {
+            nowWallMillis
+        }
+        return effective.copy(
+            lastUsedWallMillis = nowWallMillis,
+            cycleStartedWallMillis = cycleStart,
+        )
+    }
+
     fun onChallengeCompleted(
         current: EscalationState?,
         packageName: String,
@@ -64,17 +101,20 @@ class EscalationPolicy(
             return effective
         }
 
+        val cycleStart = if (effective.cycleStartedWallMillis > 0L) {
+            effective.cycleStartedWallMillis
+        } else {
+            nowWallMillis
+        }
         val nextLevel = (effective.level + 1).coerceAtMost(EscalationState.MAX_LEVEL)
         return effective.copy(
             level = nextLevel,
             lastUsedWallMillis = nowWallMillis,
             lastCompletedChallengeId = challengeId,
+            cycleStartedWallMillis = cycleStart,
         )
     }
 
-    /**
-     * Records foreground usage timestamp without changing the escalation level.
-     */
     fun recordActivity(
         current: EscalationState?,
         packageName: String,

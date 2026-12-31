@@ -31,7 +31,11 @@ object DatabaseModule {
         WhyDatabase::class.java,
         WhyDatabase.DATABASE_NAME,
     )
-        .addMigrations(WhyDatabase.MIGRATION_1_2, WhyDatabase.MIGRATION_2_3)
+        .addMigrations(
+            WhyDatabase.MIGRATION_1_2,
+            WhyDatabase.MIGRATION_2_3,
+            WhyDatabase.MIGRATION_3_4,
+        )
         .build()
 
     @Provides

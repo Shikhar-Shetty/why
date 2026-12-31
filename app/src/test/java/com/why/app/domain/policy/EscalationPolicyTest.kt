@@ -3,6 +3,8 @@ package com.why.app.domain.policy
 import com.why.app.domain.clock.WallClock
 import com.why.app.domain.model.EscalationState
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class EscalationPolicyTest {
@@ -54,21 +56,30 @@ class EscalationPolicyTest {
     }
 
     @Test
-    fun effectiveState_resetsToLevelOneAfterGlobalInactivityThreshold() {
-        val escalated = EscalationState(
+    fun effectiveState_resetsToLevelOneAfterHardGlobalResetCap() {
+        val started = policy.onSessionStarted(
+            current = null,
             packageName = "com.example.app",
-            level = 4,
-            lastUsedWallMillis = 1_000_000L,
-            lastCompletedChallengeId = "c-3",
+            globalResetMinutes = 5,
         )
+        val escalated = policy.onChallengeCompleted(
+            current = started,
+            packageName = "com.example.app",
+            challengeId = "c-1",
+            inactivityResetMinutes = 5,
+        )
+        assertEquals(2, escalated.level)
+        assertEquals(started.cycleStartedWallMillis, escalated.cycleStartedWallMillis)
 
-        // 29 minutes later: still escalated
-        fakeWallNow = 1_000_000L + 29 * 60_000L
-        assertEquals(4, policy.effectiveState(escalated, "com.example.app", 30).level)
+        fakeWallNow = started.cycleStartedWallMillis + 4 * 60_000L
+        assertFalse(policy.isCycleExpired(escalated, 5))
+        assertEquals(2, policy.effectiveState(escalated, "com.example.app", 5).level)
 
-        // 30 minutes later: reset to 1
-        fakeWallNow = 1_000_000L + 30 * 60_000L
-        assertEquals(1, policy.effectiveState(escalated, "com.example.app", 30).level)
+        fakeWallNow = started.cycleStartedWallMillis + 5 * 60_000L
+        assertTrue(policy.isCycleExpired(escalated, 5))
+        val reset = policy.effectiveState(escalated, "com.example.app", 5)
+        assertEquals(1, reset.level)
+        assertEquals(0L, reset.cycleStartedWallMillis)
     }
 
     @Test

@@ -6,6 +6,7 @@ import com.why.app.domain.clock.MonotonicClock
 import com.why.app.domain.clock.WallClock
 import com.why.app.domain.coordinator.InterventionCoordinator
 import com.why.app.domain.model.ChallengeResult
+import com.why.app.domain.model.EscalationState
 import com.why.app.domain.model.ForegroundEvent
 import com.why.app.domain.model.InterventionAction
 import com.why.app.domain.model.PendingChallenge
@@ -34,13 +35,6 @@ import kotlinx.coroutines.sync.withLock
 import javax.inject.Inject
 import javax.inject.Singleton
 
-/**
- * Coordinates foreground events from [com.why.app.service.WhyAccessibilityService] with
- * domain rules, Room persistence, and intervention presentation.
- *
- * Uses event-driven transitions plus a single bounded timer job ONLY while a monitored app
- * holds an ACTIVE foreground session (no permanent polling).
- */
 @Singleton
 class WhyRuntimeController @Inject constructor(
     private val monitoredAppRepository: MonitoredAppRepository,
@@ -64,6 +58,7 @@ class WhyRuntimeController @Inject constructor(
     private val mutex = Mutex()
     private var activeForegroundPackage: String? = null
     private var expiryTimerJob: Job? = null
+    private var globalResetTimerJob: Job? = null
 
     fun onForegroundAppChanged(packageName: String) {
         val event = ForegroundEvent(
@@ -82,6 +77,12 @@ class WhyRuntimeController @Inject constructor(
         scope.launch {
             mutex.withLock {
                 val active = sessionRepository.getLatestActiveOrPaused() ?: return@withLock
+                val settings = settingsRepository.getSettings()
+                val escalation = escalationRepository.getForPackage(active.packageName)
+                if (escalationPolicy.isCycleExpired(escalation, settings.inactivityResetMinutes)) {
+                    resetAppCycleLocked(active.packageName)
+                    return@withLock
+                }
                 val recovered = sessionManager.recover(active)
                 sessionRepository.save(recovered)
                 if (recovered.status == SessionStatus.EXPIRED) {
@@ -96,10 +97,22 @@ class WhyRuntimeController @Inject constructor(
         reason: String,
         durationMinutes: Int,
     ): SessionState = mutex.withLock {
+        val nowWall = wallClock.currentTimeMillis()
+        val settings = settingsRepository.getSettings()
+        val existingEscalation = escalationRepository.getForPackage(packageName)
+        val updatedEscalation = escalationPolicy.onSessionStarted(
+            current = existingEscalation,
+            packageName = packageName,
+            globalResetMinutes = settings.inactivityResetMinutes,
+            nowWallMillis = nowWall,
+        )
+        escalationRepository.save(updatedEscalation)
+
         val session = sessionManager.startSession(
             packageName = packageName,
             reason = reason,
             durationMinutes = durationMinutes,
+            nowWallMillis = nowWall,
         )
         sessionRepository.save(session)
         reasonLogRepository.record(
@@ -109,25 +122,16 @@ class WhyRuntimeController @Inject constructor(
                 reason = reason.trim(),
                 durationMinutes = durationMinutes,
                 type = ReasonLogType.INITIAL,
-                createdAtWallMillis = wallClock.currentTimeMillis(),
+                createdAtWallMillis = nowWall,
             ),
         )
         activeForegroundPackage = packageName
-        val settings = settingsRepository.getSettings()
-        val escalation = escalationRepository.getForPackage(packageName)
-        escalationRepository.save(
-            escalationPolicy.recordActivity(
-                current = escalation,
-                packageName = packageName,
-                inactivityResetMinutes = settings.inactivityResetMinutes,
-            ),
-        )
-        scheduleExpiryTimerLocked(session)
+        scheduleTimersLocked(session, updatedEscalation, settings.inactivityResetMinutes, nowWall)
         session
     }
 
     fun declineAndExitHome() {
-        cancelExpiryTimer()
+        cancelTimers()
         homeNavigator.goHome()
     }
 
@@ -147,6 +151,16 @@ class WhyRuntimeController @Inject constructor(
         reflectionReason: String,
         nextDurationMinutes: Int,
     ): ChallengeResult = mutex.withLock {
+        val nowWall = wallClock.currentTimeMillis()
+        val settings = settingsRepository.getSettings()
+        val currentEscalation = escalationRepository.getForPackage(packageName)
+
+        if (escalationPolicy.isCycleExpired(currentEscalation, settings.inactivityResetMinutes, nowWall)) {
+            resetAppCycleLocked(packageName, nowWall)
+            interventionPresenter.showIntentionPrompt(packageName)
+            return@withLock ChallengeResult.Failed("Global reset reached. Restarting from Level 1.")
+        }
+
         val pending = pendingChallengeRepository.getUnresolvedForPackage(packageName)
             ?: return@withLock ChallengeResult.Failed("Challenge unavailable. Please exit and retry.")
 
@@ -154,13 +168,12 @@ class WhyRuntimeController @Inject constructor(
         if (result is ChallengeResult.Passed) {
             pendingChallengeRepository.markResolved(pending.id)
 
-            val settings = settingsRepository.getSettings()
-            val currentEscalation = escalationRepository.getForPackage(packageName)
             val updatedEscalation = escalationPolicy.onChallengeCompleted(
                 current = currentEscalation,
                 packageName = packageName,
                 challengeId = pending.id,
                 inactivityResetMinutes = settings.inactivityResetMinutes,
+                nowWallMillis = nowWall,
             )
             escalationRepository.save(updatedEscalation)
 
@@ -169,6 +182,7 @@ class WhyRuntimeController @Inject constructor(
                 packageName = packageName,
                 reason = resolvedReason,
                 durationMinutes = nextDurationMinutes,
+                nowWallMillis = nowWall,
             )
             sessionRepository.save(newSession)
             reasonLogRepository.record(
@@ -178,11 +192,11 @@ class WhyRuntimeController @Inject constructor(
                     reason = resolvedReason,
                     durationMinutes = nextDurationMinutes,
                     type = ReasonLogType.CONTINUATION,
-                    createdAtWallMillis = wallClock.currentTimeMillis(),
+                    createdAtWallMillis = nowWall,
                 ),
             )
             activeForegroundPackage = packageName
-            scheduleExpiryTimerLocked(newSession)
+            scheduleTimersLocked(newSession, updatedEscalation, settings.inactivityResetMinutes, nowWall)
         }
         result
     }
@@ -190,17 +204,14 @@ class WhyRuntimeController @Inject constructor(
     private suspend fun handleForegroundEventLocked(event: ForegroundEvent) {
         val prevPackage = activeForegroundPackage
         if (event.packageName == prevPackage) {
-            // Safe no-op for duplicate foreground events.
             return
         }
 
-        // Ignore our own intervention UI window transitions so we don't pause/loop wrongly.
         if (event.packageName == WHY_PACKAGE_NAME) {
-            cancelExpiryTimer()
+            cancelTimers()
             return
         }
 
-        // Pause the previously active session if leaving its app.
         if (prevPackage != null) {
             val prevSession = sessionRepository.getSessionForPackage(prevPackage)
             if (prevSession != null && prevSession.status == SessionStatus.ACTIVE) {
@@ -214,13 +225,21 @@ class WhyRuntimeController @Inject constructor(
                     ensurePendingChallengeLocked(prevPackage, paused.id)
                 }
             }
-            cancelExpiryTimer()
+            cancelTimers()
         }
 
         activeForegroundPackage = event.packageName
 
         val monitoredPackages = monitoredAppRepository.observeEnabledPackageNames().first()
         if (event.packageName !in monitoredPackages) {
+            return
+        }
+
+        val settings = settingsRepository.getSettings()
+        val escalation = escalationRepository.getForPackage(event.packageName)
+        if (escalationPolicy.isCycleExpired(escalation, settings.inactivityResetMinutes, event.timestampWallMillis)) {
+            resetAppCycleLocked(event.packageName, event.timestampWallMillis)
+            interventionPresenter.showIntentionPrompt(event.packageName)
             return
         }
 
@@ -241,17 +260,19 @@ class WhyRuntimeController @Inject constructor(
             }
             is InterventionAction.ResumeSession -> {
                 sessionRepository.save(action.session)
-                val settings = settingsRepository.getSettings()
-                val currentEscalation = escalationRepository.getForPackage(event.packageName)
-                escalationRepository.save(
-                    escalationPolicy.recordActivity(
-                        current = currentEscalation,
-                        packageName = event.packageName,
-                        inactivityResetMinutes = settings.inactivityResetMinutes,
-                        nowWallMillis = event.timestampWallMillis,
-                    ),
+                val updatedEscalation = escalationPolicy.onSessionStarted(
+                    current = escalation,
+                    packageName = event.packageName,
+                    globalResetMinutes = settings.inactivityResetMinutes,
+                    nowWallMillis = event.timestampWallMillis,
                 )
-                scheduleExpiryTimerLocked(action.session)
+                escalationRepository.save(updatedEscalation)
+                scheduleTimersLocked(
+                    session = action.session,
+                    escalation = updatedEscalation,
+                    globalResetMinutes = settings.inactivityResetMinutes,
+                    nowWallMillis = event.timestampWallMillis,
+                )
             }
             is InterventionAction.ShowIntentionPrompt -> {
                 if (existingSession != null && existingSession.status == SessionStatus.EXPIRED) {
@@ -264,6 +285,24 @@ class WhyRuntimeController @Inject constructor(
         }
     }
 
+    private suspend fun resetAppCycleLocked(
+        packageName: String,
+        nowWallMillis: Long = wallClock.currentTimeMillis(),
+    ) {
+        cancelTimers()
+        sessionRepository.deleteForPackage(packageName)
+        pendingChallengeRepository.deleteForPackage(packageName)
+        escalationRepository.save(
+            EscalationState(
+                packageName = packageName,
+                level = EscalationState.MIN_LEVEL,
+                lastUsedWallMillis = nowWallMillis,
+                lastCompletedChallengeId = null,
+                cycleStartedWallMillis = 0L,
+            ),
+        )
+    }
+
     private suspend fun ensurePendingChallengeLocked(
         packageName: String,
         sessionId: String,
@@ -273,12 +312,14 @@ class WhyRuntimeController @Inject constructor(
             return ChallengeGenerationResult.Success(existing.toChallengeInstance())
         }
 
+        val nowWall = wallClock.currentTimeMillis()
         val settings = settingsRepository.getSettings()
         val currentEscalation = escalationRepository.getForPackage(packageName)
         val effective = escalationPolicy.effectiveState(
             current = currentEscalation,
             packageName = packageName,
             inactivityResetMinutes = settings.inactivityResetMinutes,
+            nowWallMillis = nowWall,
         )
         escalationRepository.save(effective)
 
@@ -287,7 +328,6 @@ class WhyRuntimeController @Inject constructor(
             is ChallengeGenerationResult.Failure -> generated
             is ChallengeGenerationResult.Success -> {
                 val instance = generated.instance
-                val nowWall = wallClock.currentTimeMillis()
                 pendingChallengeRepository.save(
                     PendingChallenge(
                         id = instance.id,
@@ -309,14 +349,27 @@ class WhyRuntimeController @Inject constructor(
         }
     }
 
-    private fun scheduleExpiryTimerLocked(session: SessionState) {
-        cancelExpiryTimer()
+    private fun scheduleTimersLocked(
+        session: SessionState,
+        escalation: EscalationState,
+        globalResetMinutes: Int,
+        nowWallMillis: Long,
+    ) {
+        cancelTimers()
         if (session.status != SessionStatus.ACTIVE) return
+
         val delayMillis = session.remainingMillis.coerceAtLeast(0L)
         expiryTimerJob = scope.launch {
             delay(delayMillis)
             mutex.withLock {
                 if (activeForegroundPackage != session.packageName) return@withLock
+                val currentSettings = settingsRepository.getSettings()
+                val currentEscalation = escalationRepository.getForPackage(session.packageName)
+                if (escalationPolicy.isCycleExpired(currentEscalation, currentSettings.inactivityResetMinutes)) {
+                    resetAppCycleLocked(session.packageName)
+                    interventionPresenter.showIntentionPrompt(session.packageName)
+                    return@withLock
+                }
                 val latest = sessionRepository.getSessionForPackage(session.packageName) ?: return@withLock
                 val ticked = sessionManager.tick(latest)
                 sessionRepository.save(ticked)
@@ -326,11 +379,33 @@ class WhyRuntimeController @Inject constructor(
                 }
             }
         }
+
+        val remainingGlobalMillis = escalationPolicy.remainingCycleMillis(
+            current = escalation,
+            globalResetMinutes = globalResetMinutes,
+            nowWallMillis = nowWallMillis,
+        )
+        if (remainingGlobalMillis != null) {
+            globalResetTimerJob = scope.launch {
+                delay(remainingGlobalMillis.coerceAtLeast(0L))
+                mutex.withLock {
+                    if (activeForegroundPackage != session.packageName) return@withLock
+                    val currentSettings = settingsRepository.getSettings()
+                    val currentEscalation = escalationRepository.getForPackage(session.packageName)
+                    if (escalationPolicy.isCycleExpired(currentEscalation, currentSettings.inactivityResetMinutes)) {
+                        resetAppCycleLocked(session.packageName)
+                        interventionPresenter.showIntentionPrompt(session.packageName)
+                    }
+                }
+            }
+        }
     }
 
-    private fun cancelExpiryTimer() {
+    private fun cancelTimers() {
         expiryTimerJob?.cancel()
         expiryTimerJob = null
+        globalResetTimerJob?.cancel()
+        globalResetTimerJob = null
     }
 
     companion object {

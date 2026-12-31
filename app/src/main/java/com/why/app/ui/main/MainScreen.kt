@@ -658,13 +658,13 @@ private fun SettingsContent(
     ) {
         item(key = "inactivity_reset") {
             Column(verticalArrangement = Arrangement.spacedBy(spacing.sm)) {
-                WhySectionHeader(text = "Global inactivity reset")
+                WhySectionHeader(text = "Global reset")
                 BasicText(
                     text = "$resetMinutes minutes",
                     style = WhyTheme.typography.display.copy(color = colors.textPrimary),
                 )
                 BasicText(
-                    text = "If a monitored app goes unused for this long, its challenge difficulty resets to Level 1. Bounds: ${AppSettings.MIN_INACTIVITY_RESET_MINUTES}–${AppSettings.MAX_INACTIVITY_RESET_MINUTES} min.",
+                    text = "After this time from the start of a cycle, active/extra session time and escalation reset to Level 1 and Why asks again. Bounds: ${AppSettings.MIN_INACTIVITY_RESET_MINUTES}–${AppSettings.MAX_INACTIVITY_RESET_MINUTES} min.",
                     style = WhyTheme.typography.bodyMuted.copy(color = colors.textSecondary),
                 )
                 Row(
