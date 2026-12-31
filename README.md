@@ -21,6 +21,30 @@ Built with **Kotlin**, **Jetpack Compose**, **Room**, **Hilt**, and **Coroutines
 - [docs/INIT.md](docs/INIT.md) — Tech stack, SDK versions, and initial project setup.
 - [docs/COMMANDS.md](docs/COMMANDS.md) — CLI and `Makefile` commands for building, testing, and deploying.
 
+## Install Notes
+
+- **Why works 100% offline** — it requests no `INTERNET` permission and sets `canRetrieveWindowContent="false"` on its Accessibility Service (it only reads foreground package changes).
+- **Google Play Protect warning on sideloaded APKs:** Android automatically warns on browser-downloaded APKs that declare an `AccessibilityService`. If Play Protect blocks the install, temporarily pause **Play Store → Profile → Play Protect → Settings → Scan apps with Play Protect**, install the APK, and turn Play Protect back **on**.
+- **Restricted setting on Android 13+:** If the Accessibility toggle is greyed out after sideloading, open **Settings → Apps → Why → ⋮ → Allow restricted settings**, then enable **Why** in Accessibility Settings.
+- **Recommended for development:** Install via USB debugging with `make install && make run` to avoid browser sideload restrictions.
+
+## Release Signing (GitHub Secrets)
+
+The release workflow signs APKs automatically when these repository secrets are configured:
+
+- `KEYSTORE_BASE64` — Base64-encoded `.jks` keystore file
+- `KEYSTORE_PASSWORD` — Keystore password
+- `KEY_ALIAS` — Signing key alias
+- `KEY_PASSWORD` — Signing key password
+
+Generate a local keystore (keep it outside the repository; never commit it):
+
+```bash
+keytool -genkeypair -v -keystore ~/why-release.jks -alias why \
+  -keyalg RSA -keysize 2048 -validity 10000
+base64 -w 0 ~/why-release.jks
+```
+
 ## Quick Start
 
 ```bash
@@ -30,3 +54,7 @@ make test     # Run unit tests
 make install  # Install to USB-connected Android device
 make run      # Launch Why
 ```
+
+## License
+
+MIT — see [LICENSE](LICENSE).
