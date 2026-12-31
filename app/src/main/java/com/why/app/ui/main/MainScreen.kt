@@ -4,6 +4,7 @@ import android.graphics.drawable.Drawable
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -36,8 +37,13 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
@@ -460,12 +466,14 @@ private fun ReviewLogsContent(
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(horizontal = spacing.screenHorizontal, vertical = spacing.lg),
+        contentPadding = PaddingValues(vertical = spacing.lg),
         verticalArrangement = Arrangement.spacedBy(spacing.lg),
     ) {
         item(key = "summary_metrics") {
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = spacing.screenHorizontal),
                 horizontalArrangement = Arrangement.spacedBy(spacing.xs),
             ) {
                 MetricBox(
@@ -491,6 +499,7 @@ private fun ReviewLogsContent(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .padding(horizontal = spacing.screenHorizontal)
                         .border(spacing.hairline, colors.border, WhyTheme.shapes.subtle)
                         .background(colors.surface)
                         .padding(spacing.md),
@@ -534,7 +543,9 @@ private fun ReviewLogsContent(
 
         item(key = "logs_header") {
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = spacing.screenHorizontal),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -554,6 +565,7 @@ private fun ReviewLogsContent(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .padding(horizontal = spacing.screenHorizontal)
                         .border(spacing.hairline, colors.border, WhyTheme.shapes.subtle)
                         .padding(spacing.lg),
                 ) {
@@ -587,7 +599,7 @@ private fun ReviewLogsContent(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(vertical = spacing.sm),
+                                .padding(horizontal = spacing.screenHorizontal, vertical = spacing.sm),
                             horizontalArrangement = Arrangement.spacedBy(spacing.sm),
                             verticalAlignment = Alignment.Top,
                         ) {
@@ -784,13 +796,10 @@ private fun SwipeRightToDeleteRow(
                 modifier = Modifier
                     .matchParentSize()
                     .background(colors.destructive)
-                    .padding(horizontal = WhyTheme.spacing.md),
+                    .padding(horizontal = WhyTheme.spacing.screenHorizontal),
                 contentAlignment = Alignment.CenterStart,
             ) {
-                BasicText(
-                    text = "DELETE",
-                    style = WhyTheme.typography.monoLabel.copy(color = Color.White),
-                )
+                WhyTrashIcon(tint = Color.White)
             }
         }
         Box(
@@ -825,6 +834,59 @@ private fun SwipeRightToDeleteRow(
         ) {
             content()
         }
+    }
+}
+
+@Composable
+private fun WhyTrashIcon(
+    tint: Color,
+    modifier: Modifier = Modifier,
+) {
+    Canvas(
+        modifier = modifier
+            .size(20.dp)
+            .semantics { contentDescription = "Delete log" },
+    ) {
+        val strokeWidth = 1.8.dp.toPx()
+        val stroke = Stroke(width = strokeWidth, cap = StrokeCap.Round)
+        val w = size.width
+        val h = size.height
+
+        drawLine(
+            color = tint,
+            start = Offset(w * 0.16f, h * 0.28f),
+            end = Offset(w * 0.84f, h * 0.28f),
+            strokeWidth = strokeWidth,
+            cap = StrokeCap.Round,
+        )
+        drawLine(
+            color = tint,
+            start = Offset(w * 0.36f, h * 0.16f),
+            end = Offset(w * 0.64f, h * 0.16f),
+            strokeWidth = strokeWidth,
+            cap = StrokeCap.Round,
+        )
+        drawRoundRect(
+            color = tint,
+            topLeft = Offset(w * 0.24f, h * 0.28f),
+            size = Size(w * 0.52f, h * 0.56f),
+            cornerRadius = CornerRadius(1.5.dp.toPx(), 1.5.dp.toPx()),
+            style = stroke,
+        )
+        drawLine(
+            color = tint,
+            start = Offset(w * 0.42f, h * 0.44f),
+            end = Offset(w * 0.42f, h * 0.70f),
+            strokeWidth = strokeWidth,
+            cap = StrokeCap.Round,
+        )
+        drawLine(
+            color = tint,
+            start = Offset(w * 0.58f, h * 0.44f),
+            end = Offset(w * 0.58f, h * 0.70f),
+            strokeWidth = strokeWidth,
+            cap = StrokeCap.Round,
+        )
     }
 }
 
