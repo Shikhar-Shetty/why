@@ -60,6 +60,17 @@ class MainActivity : ComponentActivity() {
                     onUpdateInactivityReset = viewModel::updateInactivityResetMinutes,
                     onDeleteReasonLog = viewModel::deleteReasonLog,
                     onClearReasonLogs = viewModel::clearReasonLogs,
+                    onOpenAddWindowDialog = viewModel::openAddWindowDialog,
+                    onDismissAddWindowDialog = viewModel::dismissAddWindowDialog,
+                    onWindowLabelChange = viewModel::onWindowLabelChange,
+                    onWindowStartChange = viewModel::onWindowStartChange,
+                    onWindowEndChange = viewModel::onWindowEndChange,
+                    onWindowMaxOpensChange = viewModel::onWindowMaxOpensChange,
+                    onWindowMaxDurationChange = viewModel::onWindowMaxDurationChange,
+                    onSaveTimeWindow = viewModel::saveTimeWindow,
+                    onToggleTimeWindow = viewModel::toggleTimeWindow,
+                    onDeleteTimeWindow = viewModel::deleteTimeWindow,
+                    formatWindowRange = viewModel::formatWindowRange,
                     loadAppIcon = viewModel::getAppIcon,
                 )
             }

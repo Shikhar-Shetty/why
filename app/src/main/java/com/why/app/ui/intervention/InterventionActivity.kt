@@ -96,5 +96,12 @@ class InterventionActivity : ComponentActivity() {
                 putExtra(EXTRA_PACKAGE_NAME, packageName)
                 putExtra(EXTRA_MODE, InterventionMode.CHALLENGE.name)
             }
+
+        fun createBlockedIntent(context: Context, packageName: String): Intent =
+            Intent(context, InterventionActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                putExtra(EXTRA_PACKAGE_NAME, packageName)
+                putExtra(EXTRA_MODE, InterventionMode.BLOCKED.name)
+            }
     }
 }

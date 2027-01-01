@@ -147,3 +147,37 @@ fun WhySettingsNavIcon(
         }
     }
 }
+
+@Composable
+fun WhyWindowsNavIcon(
+    tint: Color,
+    modifier: Modifier = Modifier,
+    size: Dp = 20.dp,
+) {
+    Canvas(modifier = modifier.size(size)) {
+        val strokeWidth = 1.7.dp.toPx()
+        val w = this.size.width
+        val h = this.size.height
+        val center = Offset(w * 0.50f, h * 0.50f)
+        drawCircle(
+            color = tint,
+            radius = w * 0.36f,
+            center = center,
+            style = Stroke(width = strokeWidth),
+        )
+        drawLine(
+            color = tint,
+            start = center,
+            end = Offset(w * 0.50f, h * 0.28f),
+            strokeWidth = strokeWidth,
+            cap = StrokeCap.Round,
+        )
+        drawLine(
+            color = tint,
+            start = center,
+            end = Offset(w * 0.66f, h * 0.56f),
+            strokeWidth = strokeWidth,
+            cap = StrokeCap.Round,
+        )
+    }
+}

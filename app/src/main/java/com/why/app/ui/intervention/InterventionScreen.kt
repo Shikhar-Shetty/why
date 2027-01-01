@@ -72,10 +72,10 @@ fun InterventionScreen(
                     style = WhyTheme.typography.title.copy(color = colors.textPrimary),
                 )
                 BasicText(
-                    text = if (uiState.mode == InterventionMode.INTENTION) {
-                        "INTENTION CHECK"
-                    } else {
-                        "TIME EXPIRED · LVL ${uiState.challenge?.level ?: "-"}"
+                    text = when (uiState.mode) {
+                        InterventionMode.INTENTION -> "INTENTION CHECK"
+                        InterventionMode.CHALLENGE -> "TIME EXPIRED · LVL ${uiState.challenge?.level ?: "-"}"
+                        InterventionMode.BLOCKED -> "WINDOW LIMIT REACHED"
                     },
                     style = WhyTheme.typography.monoLabel.copy(color = colors.textTertiary),
                 )
@@ -90,8 +90,8 @@ fun InterventionScreen(
                 .padding(horizontal = spacing.screenHorizontal, vertical = spacing.lg),
             verticalArrangement = Arrangement.spacedBy(spacing.lg),
         ) {
-            if (uiState.mode == InterventionMode.INTENTION) {
-                IntentionPromptContent(
+            when (uiState.mode) {
+                InterventionMode.INTENTION -> IntentionPromptContent(
                     uiState = uiState,
                     onReasonChange = onReasonChange,
                     onPresetDurationSelected = onPresetDurationSelected,
@@ -99,8 +99,7 @@ fun InterventionScreen(
                     onStartSession = onStartSession,
                     onDontKnow = onExitHome,
                 )
-            } else {
-                ChallengePromptContent(
+                InterventionMode.CHALLENGE -> ChallengePromptContent(
                     uiState = uiState,
                     onReasonChange = onReasonChange,
                     onPresetDurationSelected = onPresetDurationSelected,
@@ -110,6 +109,10 @@ fun InterventionScreen(
                     onReplayMemorySequence = onReplayMemorySequence,
                     onSubmitChallenge = onSubmitChallenge,
                     onRetryLoadChallenge = onRetryLoadChallenge,
+                    onExitHome = onExitHome,
+                )
+                InterventionMode.BLOCKED -> WindowBlockedContent(
+                    uiState = uiState,
                     onExitHome = onExitHome,
                 )
             }
@@ -140,6 +143,21 @@ private fun IntentionPromptContent(
         )
     }
 
+    if (uiState.activeWindowRange != null) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .border(spacing.hairline, colors.borderStrong, WhyTheme.shapes.subtle)
+                .background(colors.surface)
+                .padding(horizontal = spacing.sm, vertical = spacing.xs),
+        ) {
+            BasicText(
+                text = "WINDOW ${uiState.activeWindowRange} · MAX ${uiState.maxAllowedDurationMinutes}M",
+                style = WhyTheme.typography.monoLabel.copy(color = colors.textPrimary),
+            )
+        }
+    }
+
     WhyTextField(
         value = uiState.reason,
         onValueChange = onReasonChange,
@@ -150,6 +168,7 @@ private fun IntentionPromptContent(
 
     DurationSelector(
         selectedMinutes = uiState.durationMinutes,
+        maxAllowedMinutes = uiState.maxAllowedDurationMinutes,
         customDurationText = uiState.customDurationText,
         onPresetSelected = onPresetDurationSelected,
         onCustomChange = onCustomDurationChange,
@@ -330,6 +349,7 @@ private fun ChallengePromptContent(
 
     DurationSelector(
         selectedMinutes = uiState.durationMinutes,
+        maxAllowedMinutes = uiState.maxAllowedDurationMinutes,
         customDurationText = uiState.customDurationText,
         onPresetSelected = onPresetDurationSelected,
         onCustomChange = onCustomDurationChange,
@@ -353,21 +373,72 @@ private fun ChallengePromptContent(
 }
 
 @Composable
+private fun WindowBlockedContent(
+    uiState: InterventionUiState,
+    onExitHome: () -> Unit,
+) {
+    val colors = WhyTheme.colors
+    val spacing = WhyTheme.spacing
+
+    Column(verticalArrangement = Arrangement.spacedBy(spacing.xs)) {
+        BasicText(
+            text = "Blocked during this window.",
+            style = WhyTheme.typography.display.copy(color = colors.textPrimary),
+        )
+        BasicText(
+            text = "You've reached the open limit for this app until the current time window ends.",
+            style = WhyTheme.typography.body.copy(color = colors.textSecondary),
+        )
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .border(spacing.hairline, colors.destructive, WhyTheme.shapes.subtle)
+            .background(colors.surface)
+            .padding(spacing.md),
+        verticalArrangement = Arrangement.spacedBy(spacing.xs),
+    ) {
+        WhySectionHeader(text = uiState.activeWindowLabel ?: "Active window")
+        if (uiState.activeWindowRange != null) {
+            BasicText(
+                text = uiState.activeWindowRange,
+                style = WhyTheme.typography.title.copy(color = colors.textPrimary),
+            )
+        }
+        BasicText(
+            text = "Opens used: ${uiState.activeWindowUsedOpens} / ${uiState.activeWindowMaxOpens}",
+            style = WhyTheme.typography.monoValue.copy(color = colors.textSecondary),
+        )
+    }
+
+    WhyButton(
+        label = "Exit app",
+        onClick = onExitHome,
+        variant = WhyButtonVariant.Primary,
+        modifier = Modifier.fillMaxWidth(),
+    )
+}
+
+@Composable
 private fun DurationSelector(
     selectedMinutes: Int,
+    maxAllowedMinutes: Int,
     customDurationText: String,
     onPresetSelected: (Int) -> Unit,
     onCustomChange: (String) -> Unit,
 ) {
     val spacing = WhyTheme.spacing
+    val presets = SessionState.PRESET_DURATION_MINUTES.filter { it <= maxAllowedMinutes }
+        .ifEmpty { listOf(maxAllowedMinutes) }
 
     Column(verticalArrangement = Arrangement.spacedBy(spacing.xs)) {
-        WhySectionHeader(text = "Duration (${SessionState.MIN_DURATION_MINUTES}–${SessionState.MAX_DURATION_MINUTES} min)")
+        WhySectionHeader(text = "Duration (${SessionState.MIN_DURATION_MINUTES}–$maxAllowedMinutes min)")
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(spacing.xs),
         ) {
-            SessionState.PRESET_DURATION_MINUTES.forEach { preset ->
+            presets.forEach { preset ->
                 WhyButton(
                     label = "${preset}m",
                     onClick = { onPresetSelected(preset) },
@@ -383,7 +454,7 @@ private fun DurationSelector(
         WhyTextField(
             value = customDurationText,
             onValueChange = onCustomChange,
-            placeholder = "Custom minutes (1–60)…",
+            placeholder = "Custom minutes (1–$maxAllowedMinutes)…",
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
         )
     }

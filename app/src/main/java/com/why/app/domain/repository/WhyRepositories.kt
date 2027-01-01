@@ -1,11 +1,13 @@
 package com.why.app.domain.repository
 
 import com.why.app.domain.model.AppSettings
+import com.why.app.domain.model.DailyAppOpenStat
 import com.why.app.domain.model.EscalationState
 import com.why.app.domain.model.MonitoredApp
 import com.why.app.domain.model.PendingChallenge
 import com.why.app.domain.model.ReasonLogEntry
 import com.why.app.domain.model.SessionState
+import com.why.app.domain.model.TimeWindow
 import kotlinx.coroutines.flow.Flow
 
 interface MonitoredAppRepository {
@@ -57,4 +59,23 @@ interface ReasonLogRepository {
     suspend fun record(entry: ReasonLogEntry): Long
     suspend fun deleteById(id: Long)
     suspend fun clearAll()
+}
+
+interface AppOpenRepository {
+    fun observeDailyStats(dateKey: String): Flow<List<DailyAppOpenStat>>
+    suspend fun recordOpen(
+        packageName: String,
+        appDisplayName: String,
+        dateKey: String,
+        openedAtWallMillis: Long,
+    ): Long
+    suspend fun countOpensSince(packageName: String, sinceWallMillis: Long): Int
+}
+
+interface TimeWindowRepository {
+    fun observeAll(): Flow<List<TimeWindow>>
+    suspend fun getEnabled(): List<TimeWindow>
+    suspend fun upsert(window: TimeWindow): Long
+    suspend fun setEnabled(id: Long, enabled: Boolean)
+    suspend fun deleteById(id: Long)
 }

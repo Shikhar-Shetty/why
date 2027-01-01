@@ -2,6 +2,7 @@ package com.why.app.data.local
 
 import androidx.room.ColumnInfo
 import androidx.room.Entity
+import androidx.room.Index
 import androidx.room.PrimaryKey
 import com.why.app.domain.model.AppSettings
 import com.why.app.domain.model.EscalationState
@@ -11,6 +12,7 @@ import com.why.app.domain.model.ReasonLogEntry
 import com.why.app.domain.model.ReasonLogType
 import com.why.app.domain.model.SessionState
 import com.why.app.domain.model.SessionStatus
+import com.why.app.domain.model.TimeWindow
 import java.net.URLDecoder
 import java.net.URLEncoder
 
@@ -231,6 +233,63 @@ fun ReasonLogEntry.toEntity(): ReasonLogEntity = ReasonLogEntity(
     durationMinutes = durationMinutes,
     type = type.name,
     createdAtWallMillis = createdAtWallMillis,
+)
+
+@Entity(
+    tableName = "app_opens",
+    indices = [
+        Index(value = ["package_name", "date_key"]),
+        Index(value = ["opened_at_wall_millis"]),
+    ],
+)
+data class AppOpenEntity(
+    @PrimaryKey(autoGenerate = true)
+    val id: Long = 0L,
+    @ColumnInfo(name = "package_name")
+    val packageName: String,
+    @ColumnInfo(name = "app_display_name")
+    val appDisplayName: String,
+    @ColumnInfo(name = "date_key")
+    val dateKey: String,
+    @ColumnInfo(name = "opened_at_wall_millis")
+    val openedAtWallMillis: Long,
+)
+
+@Entity(tableName = "time_windows")
+data class TimeWindowEntity(
+    @PrimaryKey(autoGenerate = true)
+    val id: Long = 0L,
+    val label: String,
+    @ColumnInfo(name = "start_minute_of_day")
+    val startMinuteOfDay: Int,
+    @ColumnInfo(name = "end_minute_of_day")
+    val endMinuteOfDay: Int,
+    @ColumnInfo(name = "max_opens")
+    val maxOpens: Int,
+    @ColumnInfo(name = "max_duration_minutes")
+    val maxDurationMinutes: Int,
+    @ColumnInfo(name = "is_enabled")
+    val isEnabled: Boolean,
+) {
+    fun toDomain(): TimeWindow = TimeWindow(
+        id = id,
+        label = label,
+        startMinuteOfDay = startMinuteOfDay,
+        endMinuteOfDay = endMinuteOfDay,
+        maxOpens = maxOpens,
+        maxDurationMinutes = maxDurationMinutes,
+        isEnabled = isEnabled,
+    )
+}
+
+fun TimeWindow.toEntity(): TimeWindowEntity = TimeWindowEntity(
+    id = id,
+    label = label,
+    startMinuteOfDay = startMinuteOfDay,
+    endMinuteOfDay = endMinuteOfDay,
+    maxOpens = maxOpens,
+    maxDurationMinutes = maxDurationMinutes,
+    isEnabled = isEnabled,
 )
 
 private fun encodeMetadata(map: Map<String, String>): String {

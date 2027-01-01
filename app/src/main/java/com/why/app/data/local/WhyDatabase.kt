@@ -14,8 +14,10 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         PendingChallengeEntity::class,
         RecentChallengeEntity::class,
         ReasonLogEntity::class,
+        AppOpenEntity::class,
+        TimeWindowEntity::class,
     ],
-    version = 5,
+    version = 6,
     exportSchema = true,
 )
 abstract class WhyDatabase : RoomDatabase() {
@@ -26,6 +28,8 @@ abstract class WhyDatabase : RoomDatabase() {
     abstract fun pendingChallengeDao(): PendingChallengeDao
     abstract fun recentChallengeDao(): RecentChallengeDao
     abstract fun reasonLogDao(): ReasonLogDao
+    abstract fun appOpenDao(): AppOpenDao
+    abstract fun timeWindowDao(): TimeWindowDao
 
     companion object {
         const val DATABASE_NAME = "why.db"
@@ -139,6 +143,41 @@ abstract class WhyDatabase : RoomDatabase() {
         val MIGRATION_4_5 = object : Migration(4, 5) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("DROP TABLE IF EXISTS `why_entries`")
+            }
+        }
+
+        val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `app_opens` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `package_name` TEXT NOT NULL,
+                        `app_display_name` TEXT NOT NULL,
+                        `date_key` TEXT NOT NULL,
+                        `opened_at_wall_millis` INTEGER NOT NULL
+                    )
+                    """.trimIndent(),
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_app_opens_package_name_date_key` ON `app_opens` (`package_name`, `date_key`)",
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_app_opens_opened_at_wall_millis` ON `app_opens` (`opened_at_wall_millis`)",
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `time_windows` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `label` TEXT NOT NULL,
+                        `start_minute_of_day` INTEGER NOT NULL,
+                        `end_minute_of_day` INTEGER NOT NULL,
+                        `max_opens` INTEGER NOT NULL,
+                        `max_duration_minutes` INTEGER NOT NULL,
+                        `is_enabled` INTEGER NOT NULL
+                    )
+                    """.trimIndent(),
+                )
             }
         }
     }

@@ -6,6 +6,7 @@ import com.why.app.domain.clock.MonotonicClock
 import com.why.app.domain.clock.WallClock
 import com.why.app.domain.coordinator.InterventionCoordinator
 import com.why.app.domain.policy.EscalationPolicy
+import com.why.app.domain.policy.TimeWindowPolicy
 import com.why.app.domain.session.SessionManager
 import dagger.Module
 import dagger.Provides
@@ -33,6 +34,11 @@ object DomainModule {
     @Singleton
     fun provideEscalationPolicy(wallClock: WallClock): EscalationPolicy =
         EscalationPolicy(wallClock)
+
+    @Provides
+    @Singleton
+    fun provideTimeWindowPolicy(): TimeWindowPolicy =
+        TimeWindowPolicy()
 
     @Provides
     @Singleton

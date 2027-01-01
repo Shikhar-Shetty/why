@@ -14,7 +14,10 @@ import com.why.app.domain.model.ReasonLogEntry
 import com.why.app.domain.model.ReasonLogType
 import com.why.app.domain.model.SessionState
 import com.why.app.domain.model.SessionStatus
+import com.why.app.domain.model.TimeWindow
 import com.why.app.domain.policy.EscalationPolicy
+import com.why.app.domain.policy.TimeWindowPolicy
+import com.why.app.domain.repository.AppOpenRepository
 import com.why.app.domain.repository.EscalationRepository
 import com.why.app.domain.repository.MonitoredAppRepository
 import com.why.app.domain.repository.PendingChallengeRepository
@@ -22,6 +25,7 @@ import com.why.app.domain.repository.ReasonLogRepository
 import com.why.app.domain.repository.RecentChallengeRepository
 import com.why.app.domain.repository.SessionRepository
 import com.why.app.domain.repository.SettingsRepository
+import com.why.app.domain.repository.TimeWindowRepository
 import com.why.app.domain.session.SessionManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -35,6 +39,11 @@ import kotlinx.coroutines.sync.withLock
 import javax.inject.Inject
 import javax.inject.Singleton
 
+data class ActiveWindowInfo(
+    val window: TimeWindow,
+    val usedOpens: Int,
+)
+
 @Singleton
 class WhyRuntimeController @Inject constructor(
     private val monitoredAppRepository: MonitoredAppRepository,
@@ -44,9 +53,12 @@ class WhyRuntimeController @Inject constructor(
     private val pendingChallengeRepository: PendingChallengeRepository,
     private val recentChallengeRepository: RecentChallengeRepository,
     private val reasonLogRepository: ReasonLogRepository,
+    private val appOpenRepository: AppOpenRepository,
+    private val timeWindowRepository: TimeWindowRepository,
     private val installedAppsProvider: InstalledAppsProvider,
     private val sessionManager: SessionManager,
     private val escalationPolicy: EscalationPolicy,
+    private val timeWindowPolicy: TimeWindowPolicy,
     private val interventionCoordinator: InterventionCoordinator,
     private val challengeEngine: ChallengeEngine,
     private val interventionPresenter: InterventionPresenter,
@@ -92,12 +104,36 @@ class WhyRuntimeController @Inject constructor(
         }
     }
 
+    suspend fun getActiveWindowInfo(packageName: String): ActiveWindowInfo? = mutex.withLock {
+        val nowWall = wallClock.currentTimeMillis()
+        val enabledWindows = timeWindowRepository.getEnabled()
+        val activeWindow = timeWindowPolicy.activeWindowFor(enabledWindows, nowWall)
+            ?: return@withLock null
+        val startMillis = timeWindowPolicy.windowStartWallMillis(activeWindow, nowWall)
+        val usedOpens = appOpenRepository.countOpensSince(packageName, startMillis)
+        ActiveWindowInfo(window = activeWindow, usedOpens = usedOpens)
+    }
+
     suspend fun startSession(
         packageName: String,
         reason: String,
         durationMinutes: Int,
     ): SessionState = mutex.withLock {
         val nowWall = wallClock.currentTimeMillis()
+        val enabledWindows = timeWindowRepository.getEnabled()
+        val activeWindow = timeWindowPolicy.activeWindowFor(enabledWindows, nowWall)
+        val effectiveDuration = if (activeWindow != null) {
+            durationMinutes.coerceIn(
+                SessionState.MIN_DURATION_MINUTES,
+                activeWindow.maxDurationMinutes,
+            )
+        } else {
+            durationMinutes.coerceIn(
+                SessionState.MIN_DURATION_MINUTES,
+                SessionState.MAX_DURATION_MINUTES,
+            )
+        }
+
         val settings = settingsRepository.getSettings()
         val existingEscalation = escalationRepository.getForPackage(packageName)
         val updatedEscalation = escalationPolicy.onSessionStarted(
@@ -111,7 +147,7 @@ class WhyRuntimeController @Inject constructor(
         val session = sessionManager.startSession(
             packageName = packageName,
             reason = reason,
-            durationMinutes = durationMinutes,
+            durationMinutes = effectiveDuration,
             nowWallMillis = nowWall,
         )
         sessionRepository.save(session)
@@ -120,7 +156,7 @@ class WhyRuntimeController @Inject constructor(
                 packageName = packageName,
                 appDisplayName = installedAppsProvider.getAppLabel(packageName),
                 reason = reason.trim(),
-                durationMinutes = durationMinutes,
+                durationMinutes = effectiveDuration,
                 type = ReasonLogType.INITIAL,
                 createdAtWallMillis = nowWall,
             ),
@@ -177,11 +213,25 @@ class WhyRuntimeController @Inject constructor(
             )
             escalationRepository.save(updatedEscalation)
 
+            val enabledWindows = timeWindowRepository.getEnabled()
+            val activeWindow = timeWindowPolicy.activeWindowFor(enabledWindows, nowWall)
+            val effectiveDuration = if (activeWindow != null) {
+                nextDurationMinutes.coerceIn(
+                    SessionState.MIN_DURATION_MINUTES,
+                    activeWindow.maxDurationMinutes,
+                )
+            } else {
+                nextDurationMinutes.coerceIn(
+                    SessionState.MIN_DURATION_MINUTES,
+                    SessionState.MAX_DURATION_MINUTES,
+                )
+            }
+
             val resolvedReason = reflectionReason.ifBlank { "Continued session" }
             val newSession = sessionManager.startSession(
                 packageName = packageName,
                 reason = resolvedReason,
-                durationMinutes = nextDurationMinutes,
+                durationMinutes = effectiveDuration,
                 nowWallMillis = nowWall,
             )
             sessionRepository.save(newSession)
@@ -190,7 +240,7 @@ class WhyRuntimeController @Inject constructor(
                     packageName = packageName,
                     appDisplayName = installedAppsProvider.getAppLabel(packageName),
                     reason = resolvedReason,
-                    durationMinutes = nextDurationMinutes,
+                    durationMinutes = effectiveDuration,
                     type = ReasonLogType.CONTINUATION,
                     createdAtWallMillis = nowWall,
                 ),
@@ -235,6 +285,29 @@ class WhyRuntimeController @Inject constructor(
             return
         }
 
+        val enabledWindows = timeWindowRepository.getEnabled()
+        val activeWindow = timeWindowPolicy.activeWindowFor(enabledWindows, event.timestampWallMillis)
+        val usedOpensBefore = if (activeWindow != null) {
+            val startMillis = timeWindowPolicy.windowStartWallMillis(activeWindow, event.timestampWallMillis)
+            appOpenRepository.countOpensSince(event.packageName, startMillis)
+        } else {
+            0
+        }
+
+        val dateKey = timeWindowPolicy.dateKeyFor(event.timestampWallMillis)
+        appOpenRepository.recordOpen(
+            packageName = event.packageName,
+            appDisplayName = installedAppsProvider.getAppLabel(event.packageName),
+            dateKey = dateKey,
+            openedAtWallMillis = event.timestampWallMillis,
+        )
+
+        if (activeWindow != null && usedOpensBefore >= activeWindow.maxOpens) {
+            cancelTimers()
+            interventionPresenter.showWindowBlocked(event.packageName)
+            return
+        }
+
         val settings = settingsRepository.getSettings()
         val escalation = escalationRepository.getForPackage(event.packageName)
         if (escalationPolicy.isCycleExpired(escalation, settings.inactivityResetMinutes, event.timestampWallMillis)) {
@@ -255,6 +328,10 @@ class WhyRuntimeController @Inject constructor(
             )
         ) {
             InterventionAction.None -> Unit
+            is InterventionAction.ShowWindowBlocked -> {
+                cancelTimers()
+                interventionPresenter.showWindowBlocked(action.packageName)
+            }
             is InterventionAction.ShowPendingChallenge -> {
                 interventionPresenter.showChallenge(action.packageName)
             }

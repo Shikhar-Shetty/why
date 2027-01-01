@@ -22,6 +22,43 @@ data class ReasonLogEntry(
     val createdAtWallMillis: Long,
 )
 
+data class AppOpenEvent(
+    val id: Long = 0L,
+    val packageName: String,
+    val appDisplayName: String,
+    val dateKey: String,
+    val openedAtWallMillis: Long,
+)
+
+data class DailyAppOpenStat(
+    val packageName: String,
+    val appDisplayName: String,
+    val openCount: Int,
+)
+
+data class TimeWindow(
+    val id: Long = 0L,
+    val label: String,
+    val startMinuteOfDay: Int,
+    val endMinuteOfDay: Int,
+    val maxOpens: Int = DEFAULT_MAX_OPENS,
+    val maxDurationMinutes: Int = DEFAULT_MAX_DURATION_MINUTES,
+    val isEnabled: Boolean = true,
+) {
+    init {
+        require(startMinuteOfDay in 0 until MINUTES_PER_DAY)
+        require(endMinuteOfDay in 0 until MINUTES_PER_DAY)
+        require(maxOpens >= 0)
+        require(maxDurationMinutes in SessionState.MIN_DURATION_MINUTES..SessionState.MAX_DURATION_MINUTES)
+    }
+
+    companion object {
+        const val MINUTES_PER_DAY = 24 * 60
+        const val DEFAULT_MAX_OPENS = 1
+        const val DEFAULT_MAX_DURATION_MINUTES = 1
+    }
+}
+
 data class AppSettings(
     val inactivityResetMinutes: Int = DEFAULT_INACTIVITY_RESET_MINUTES,
     val isDarkTheme: Boolean = true,
@@ -150,5 +187,11 @@ sealed interface InterventionAction {
     data class ShowPendingChallenge(
         val packageName: String,
         val challenge: PendingChallenge,
+    ) : InterventionAction
+
+    data class ShowWindowBlocked(
+        val packageName: String,
+        val window: TimeWindow,
+        val usedOpens: Int,
     ) : InterventionAction
 }

@@ -6,20 +6,26 @@ import androidx.lifecycle.viewModelScope
 import com.why.app.data.android.InstalledAppsProvider
 import com.why.app.data.android.LaunchableApp
 import com.why.app.data.android.MonitoringStatusProvider
+import com.why.app.domain.clock.WallClock
 import com.why.app.domain.model.AppSettings
+import com.why.app.domain.model.DailyAppOpenStat
 import com.why.app.domain.model.EscalationState
 import com.why.app.domain.model.MonitoredApp
 import com.why.app.domain.model.MonitoringStatus
 import com.why.app.domain.model.PendingChallenge
 import com.why.app.domain.model.ReasonLogEntry
 import com.why.app.domain.model.SessionState
+import com.why.app.domain.model.TimeWindow
 import com.why.app.domain.policy.EscalationPolicy
+import com.why.app.domain.policy.TimeWindowPolicy
+import com.why.app.domain.repository.AppOpenRepository
 import com.why.app.domain.repository.EscalationRepository
 import com.why.app.domain.repository.MonitoredAppRepository
 import com.why.app.domain.repository.PendingChallengeRepository
 import com.why.app.domain.repository.ReasonLogRepository
 import com.why.app.domain.repository.SessionRepository
 import com.why.app.domain.repository.SettingsRepository
+import com.why.app.domain.repository.TimeWindowRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -32,6 +38,7 @@ import javax.inject.Inject
 enum class MainTab(val contentDescription: String) {
     HOME("Home"),
     APPS("Apps"),
+    WINDOWS("Windows"),
     REVIEW("Review"),
     SETTINGS("Settings"),
 }
@@ -50,6 +57,16 @@ data class AppReasonStat(
     val totalMinutes: Int,
 )
 
+data class TimeWindowDraft(
+    val isDialogOpen: Boolean = false,
+    val label: String = "",
+    val startText: String = "09:00",
+    val endText: String = "17:00",
+    val maxOpensText: String = TimeWindow.DEFAULT_MAX_OPENS.toString(),
+    val maxDurationText: String = TimeWindow.DEFAULT_MAX_DURATION_MINUTES.toString(),
+    val error: String? = null,
+)
+
 data class MainUiState(
     val selectedTab: MainTab = MainTab.HOME,
     val settings: AppSettings = AppSettings(),
@@ -63,6 +80,10 @@ data class MainUiState(
     val isLoadingApps: Boolean = false,
     val reasonLogs: List<ReasonLogEntry> = emptyList(),
     val topAppStats: List<AppReasonStat> = emptyList(),
+    val dailyAppOpens: List<DailyAppOpenStat> = emptyList(),
+    val totalOpensToday: Int = 0,
+    val timeWindows: List<TimeWindow> = emptyList(),
+    val timeWindowDraft: TimeWindowDraft = TimeWindowDraft(),
 )
 
 @HiltViewModel
@@ -73,7 +94,11 @@ class MainViewModel @Inject constructor(
     private val escalationRepository: EscalationRepository,
     private val pendingChallengeRepository: PendingChallengeRepository,
     private val reasonLogRepository: ReasonLogRepository,
+    private val appOpenRepository: AppOpenRepository,
+    private val timeWindowRepository: TimeWindowRepository,
     private val escalationPolicy: EscalationPolicy,
+    private val timeWindowPolicy: TimeWindowPolicy,
+    private val wallClock: WallClock,
     private val installedAppsProvider: InstalledAppsProvider,
     private val monitoringStatusProvider: MonitoringStatusProvider,
 ) : ViewModel() {
@@ -82,6 +107,9 @@ class MainViewModel @Inject constructor(
     private val appSearchQuery = MutableStateFlow("")
     private val launchableApps = MutableStateFlow<List<LaunchableApp>>(emptyList())
     private val isLoadingApps = MutableStateFlow(false)
+    private val timeWindowDraft = MutableStateFlow(TimeWindowDraft())
+    private val todayDateKey: String
+        get() = timeWindowPolicy.dateKeyFor(wallClock.currentTimeMillis())
 
     private val baseData = combine(
         settingsRepository.observeSettings(),
@@ -102,12 +130,21 @@ class MainViewModel @Inject constructor(
         AppsAndLogsData(installed, query, loading, logs)
     }
 
+    private val windowsAndOpens = combine(
+        appOpenRepository.observeDailyStats(todayDateKey),
+        timeWindowRepository.observeAll(),
+        timeWindowDraft,
+    ) { dailyOpens, windows, draft ->
+        WindowsAndOpensData(dailyOpens, windows, draft)
+    }
+
     val uiState: StateFlow<MainUiState> = combine(
         selectedTab,
         baseData,
         escalationRepository.observeAll(),
         appsAndLogs,
-    ) { tab, base, escalations, extra ->
+        windowsAndOpens,
+    ) { tab, base, escalations, extra, winData ->
         val escalationByPkg = escalations.associateBy { it.packageName }
         val effectiveLevels = (base.monitored.map { it.packageName } + extra.installed.map { it.packageName })
             .distinct()
@@ -162,6 +199,10 @@ class MainViewModel @Inject constructor(
             isLoadingApps = extra.loading,
             reasonLogs = extra.logs,
             topAppStats = stats,
+            dailyAppOpens = winData.dailyOpens,
+            totalOpensToday = winData.dailyOpens.sumOf { it.openCount },
+            timeWindows = winData.windows,
+            timeWindowDraft = winData.draft,
         )
     }.stateIn(
         scope = viewModelScope,
@@ -249,6 +290,94 @@ class MainViewModel @Inject constructor(
         }
     }
 
+    fun formatWindowRange(window: TimeWindow): String =
+        timeWindowPolicy.formatRange(window)
+
+    fun openAddWindowDialog() {
+        timeWindowDraft.value = TimeWindowDraft(isDialogOpen = true)
+    }
+
+    fun dismissAddWindowDialog() {
+        timeWindowDraft.value = TimeWindowDraft(isDialogOpen = false)
+    }
+
+    fun onWindowLabelChange(value: String) {
+        timeWindowDraft.value = timeWindowDraft.value.copy(label = value, error = null)
+    }
+
+    fun onWindowStartChange(value: String) {
+        timeWindowDraft.value = timeWindowDraft.value.copy(startText = value.take(5), error = null)
+    }
+
+    fun onWindowEndChange(value: String) {
+        timeWindowDraft.value = timeWindowDraft.value.copy(endText = value.take(5), error = null)
+    }
+
+    fun onWindowMaxOpensChange(value: String) {
+        val digits = value.filter { it.isDigit() }.take(3)
+        timeWindowDraft.value = timeWindowDraft.value.copy(maxOpensText = digits, error = null)
+    }
+
+    fun onWindowMaxDurationChange(value: String) {
+        val digits = value.filter { it.isDigit() }.take(2)
+        timeWindowDraft.value = timeWindowDraft.value.copy(maxDurationText = digits, error = null)
+    }
+
+    fun saveTimeWindow() {
+        val draft = timeWindowDraft.value
+        val start = parseTimeToMinutes(draft.startText)
+        val end = parseTimeToMinutes(draft.endText)
+        if (start == null || end == null) {
+            timeWindowDraft.value = draft.copy(error = "Use 24-hour HH:mm format (e.g. 12:00, 15:30).")
+            return
+        }
+        val maxOpens = draft.maxOpensText.toIntOrNull()
+        if (maxOpens == null || maxOpens < 0) {
+            timeWindowDraft.value = draft.copy(error = "Max opens must be 0 or greater.")
+            return
+        }
+        val maxDuration = draft.maxDurationText.toIntOrNull()
+        if (maxDuration == null || maxDuration !in SessionState.MIN_DURATION_MINUTES..SessionState.MAX_DURATION_MINUTES) {
+            timeWindowDraft.value = draft.copy(error = "Duration must be ${SessionState.MIN_DURATION_MINUTES}–${SessionState.MAX_DURATION_MINUTES} min.")
+            return
+        }
+        val label = draft.label.trim().ifEmpty { "Blocked Window" }
+        viewModelScope.launch {
+            timeWindowRepository.upsert(
+                TimeWindow(
+                    label = label,
+                    startMinuteOfDay = start,
+                    endMinuteOfDay = end,
+                    maxOpens = maxOpens,
+                    maxDurationMinutes = maxDuration,
+                    isEnabled = true,
+                ),
+            )
+            timeWindowDraft.value = TimeWindowDraft(isDialogOpen = false)
+        }
+    }
+
+    fun toggleTimeWindow(id: Long, currentlyEnabled: Boolean) {
+        viewModelScope.launch {
+            timeWindowRepository.setEnabled(id, !currentlyEnabled)
+        }
+    }
+
+    fun deleteTimeWindow(id: Long) {
+        viewModelScope.launch {
+            timeWindowRepository.deleteById(id)
+        }
+    }
+
+    private fun parseTimeToMinutes(raw: String): Int? {
+        val parts = raw.trim().split(":")
+        if (parts.size != 2) return null
+        val hour = parts[0].toIntOrNull() ?: return null
+        val minute = parts[1].toIntOrNull() ?: return null
+        if (hour !in 0..23 || minute !in 0..59) return null
+        return hour * 60 + minute
+    }
+
     private data class BaseData(
         val settings: AppSettings,
         val status: MonitoringStatus,
@@ -262,5 +391,11 @@ class MainViewModel @Inject constructor(
         val query: String,
         val loading: Boolean,
         val logs: List<ReasonLogEntry>,
+    )
+
+    private data class WindowsAndOpensData(
+        val dailyOpens: List<DailyAppOpenStat>,
+        val windows: List<TimeWindow>,
+        val draft: TimeWindowDraft,
     )
 }

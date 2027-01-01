@@ -113,3 +113,52 @@ interface ReasonLogDao {
     @Query("DELETE FROM reason_logs")
     suspend fun clearAll()
 }
+
+data class DailyAppOpenCountRow(
+    val package_name: String,
+    val app_display_name: String,
+    val open_count: Int,
+)
+
+@Dao
+interface AppOpenDao {
+    @Query(
+        """
+        SELECT package_name, MAX(app_display_name) AS app_display_name, COUNT(*) AS open_count
+        FROM app_opens
+        WHERE date_key = :dateKey
+        GROUP BY package_name
+        ORDER BY open_count DESC, app_display_name ASC
+        """,
+    )
+    fun observeDailyStats(dateKey: String): Flow<List<DailyAppOpenCountRow>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insert(entity: AppOpenEntity): Long
+
+    @Query(
+        """
+        SELECT COUNT(*) FROM app_opens
+        WHERE package_name = :packageName AND opened_at_wall_millis >= :sinceWallMillis
+        """,
+    )
+    suspend fun countOpensSince(packageName: String, sinceWallMillis: Long): Int
+}
+
+@Dao
+interface TimeWindowDao {
+    @Query("SELECT * FROM time_windows ORDER BY start_minute_of_day ASC, id ASC")
+    fun observeAll(): Flow<List<TimeWindowEntity>>
+
+    @Query("SELECT * FROM time_windows WHERE is_enabled = 1")
+    suspend fun getEnabled(): List<TimeWindowEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(entity: TimeWindowEntity): Long
+
+    @Query("UPDATE time_windows SET is_enabled = :enabled WHERE id = :id")
+    suspend fun setEnabled(id: Long, enabled: Boolean)
+
+    @Query("DELETE FROM time_windows WHERE id = :id")
+    suspend fun deleteById(id: Long)
+}

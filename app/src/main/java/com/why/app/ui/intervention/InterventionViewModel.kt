@@ -9,6 +9,7 @@ import com.why.app.domain.model.AppSettings
 import com.why.app.domain.model.ChallengeInstance
 import com.why.app.domain.model.ChallengeResult
 import com.why.app.domain.model.SessionState
+import com.why.app.domain.policy.TimeWindowPolicy
 import com.why.app.domain.repository.SettingsRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -21,6 +22,7 @@ import javax.inject.Inject
 enum class InterventionMode {
     INTENTION,
     CHALLENGE,
+    BLOCKED,
 }
 
 data class InterventionUiState(
@@ -30,6 +32,11 @@ data class InterventionUiState(
     val settings: AppSettings = AppSettings(),
     val reason: String = "",
     val durationMinutes: Int = 5,
+    val maxAllowedDurationMinutes: Int = SessionState.MAX_DURATION_MINUTES,
+    val activeWindowLabel: String? = null,
+    val activeWindowRange: String? = null,
+    val activeWindowUsedOpens: Int = 0,
+    val activeWindowMaxOpens: Int = 0,
     val customDurationText: String = "",
     val challenge: ChallengeInstance? = null,
     val challengeSubmission: String = "",
@@ -46,24 +53,42 @@ class InterventionViewModel @Inject constructor(
     private val runtimeController: WhyRuntimeController,
     private val installedAppsProvider: InstalledAppsProvider,
     private val settingsRepository: SettingsRepository,
+    private val timeWindowPolicy: TimeWindowPolicy,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(InterventionUiState())
     val uiState: StateFlow<InterventionUiState> = _uiState.asStateFlow()
 
     fun initialize(packageName: String, mode: InterventionMode) {
-        if (_uiState.value.packageName == packageName && _uiState.value.mode == mode && _uiState.value.challenge != null) {
+        if (_uiState.value.packageName == packageName &&
+            _uiState.value.mode == mode &&
+            (mode == InterventionMode.CHALLENGE && _uiState.value.challenge != null ||
+                mode == InterventionMode.BLOCKED && _uiState.value.activeWindowRange != null)
+        ) {
             return
         }
         viewModelScope.launch {
             val settings = settingsRepository.getSettings()
             val label = installedAppsProvider.getAppLabel(packageName)
+            val windowInfo = runtimeController.getActiveWindowInfo(packageName)
+            val maxAllowed = windowInfo?.window?.maxDurationMinutes ?: SessionState.MAX_DURATION_MINUTES
+            val defaultDuration = if (windowInfo != null) {
+                windowInfo.window.maxDurationMinutes
+            } else {
+                5
+            }
             _uiState.update {
                 it.copy(
                     packageName = packageName,
                     appLabel = label,
                     mode = mode,
                     settings = settings,
+                    durationMinutes = defaultDuration.coerceIn(SessionState.MIN_DURATION_MINUTES, maxAllowed),
+                    maxAllowedDurationMinutes = maxAllowed,
+                    activeWindowLabel = windowInfo?.window?.label,
+                    activeWindowRange = windowInfo?.let { info -> timeWindowPolicy.formatRange(info.window) },
+                    activeWindowUsedOpens = windowInfo?.usedOpens ?: 0,
+                    activeWindowMaxOpens = windowInfo?.window?.maxOpens ?: 0,
                     challengeFeedback = null,
                     challengeError = null,
                 )
@@ -83,7 +108,7 @@ class InterventionViewModel @Inject constructor(
             it.copy(
                 durationMinutes = minutes.coerceIn(
                     SessionState.MIN_DURATION_MINUTES,
-                    SessionState.MAX_DURATION_MINUTES,
+                    it.maxAllowedDurationMinutes,
                 ),
                 customDurationText = "",
             )
@@ -98,7 +123,7 @@ class InterventionViewModel @Inject constructor(
                 customDurationText = digitsOnly,
                 durationMinutes = parsed?.coerceIn(
                     SessionState.MIN_DURATION_MINUTES,
-                    SessionState.MAX_DURATION_MINUTES,
+                    it.maxAllowedDurationMinutes,
                 ) ?: it.durationMinutes,
             )
         }

@@ -1,7 +1,6 @@
 package com.why.app.data.android
 
 import android.content.Context
-import android.content.Intent
 import com.why.app.ui.intervention.InterventionActivity
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
@@ -18,6 +17,11 @@ class InterventionPresenter @Inject constructor(
 
     fun showChallenge(packageName: String) {
         val intent = InterventionActivity.createChallengeIntent(context, packageName)
+        runCatching { context.startActivity(intent) }
+    }
+
+    fun showWindowBlocked(packageName: String) {
+        val intent = InterventionActivity.createBlockedIntent(context, packageName)
         runCatching { context.startActivity(intent) }
     }
 }

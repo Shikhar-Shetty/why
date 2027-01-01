@@ -1,6 +1,8 @@
 package com.why.app.data.repository
 
 import com.why.app.data.local.ActiveSessionDao
+import com.why.app.data.local.AppOpenDao
+import com.why.app.data.local.AppOpenEntity
 import com.why.app.data.local.AppSettingsDao
 import com.why.app.data.local.AppSettingsEntity
 import com.why.app.data.local.EscalationStateDao
@@ -9,13 +11,17 @@ import com.why.app.data.local.PendingChallengeDao
 import com.why.app.data.local.ReasonLogDao
 import com.why.app.data.local.RecentChallengeDao
 import com.why.app.data.local.RecentChallengeEntity
+import com.why.app.data.local.TimeWindowDao
 import com.why.app.data.local.toEntity
 import com.why.app.domain.model.AppSettings
+import com.why.app.domain.model.DailyAppOpenStat
 import com.why.app.domain.model.EscalationState
 import com.why.app.domain.model.MonitoredApp
 import com.why.app.domain.model.PendingChallenge
 import com.why.app.domain.model.ReasonLogEntry
 import com.why.app.domain.model.SessionState
+import com.why.app.domain.model.TimeWindow
+import com.why.app.domain.repository.AppOpenRepository
 import com.why.app.domain.repository.EscalationRepository
 import com.why.app.domain.repository.MonitoredAppRepository
 import com.why.app.domain.repository.PendingChallengeRepository
@@ -23,6 +29,7 @@ import com.why.app.domain.repository.ReasonLogRepository
 import com.why.app.domain.repository.RecentChallengeRepository
 import com.why.app.domain.repository.SessionRepository
 import com.why.app.domain.repository.SettingsRepository
+import com.why.app.domain.repository.TimeWindowRepository
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import javax.inject.Inject
@@ -191,5 +198,60 @@ class ReasonLogRepositoryImpl @Inject constructor(
 
     override suspend fun clearAll() {
         dao.clearAll()
+    }
+}
+
+@Singleton
+class AppOpenRepositoryImpl @Inject constructor(
+    private val dao: AppOpenDao,
+) : AppOpenRepository {
+    override fun observeDailyStats(dateKey: String): Flow<List<DailyAppOpenStat>> =
+        dao.observeDailyStats(dateKey).map { rows ->
+            rows.map { row ->
+                DailyAppOpenStat(
+                    packageName = row.package_name,
+                    appDisplayName = row.app_display_name,
+                    openCount = row.open_count,
+                )
+            }
+        }
+
+    override suspend fun recordOpen(
+        packageName: String,
+        appDisplayName: String,
+        dateKey: String,
+        openedAtWallMillis: Long,
+    ): Long = dao.insert(
+        AppOpenEntity(
+            packageName = packageName,
+            appDisplayName = appDisplayName,
+            dateKey = dateKey,
+            openedAtWallMillis = openedAtWallMillis,
+        ),
+    )
+
+    override suspend fun countOpensSince(packageName: String, sinceWallMillis: Long): Int =
+        dao.countOpensSince(packageName, sinceWallMillis)
+}
+
+@Singleton
+class TimeWindowRepositoryImpl @Inject constructor(
+    private val dao: TimeWindowDao,
+) : TimeWindowRepository {
+    override fun observeAll(): Flow<List<TimeWindow>> =
+        dao.observeAll().map { list -> list.map { it.toDomain() } }
+
+    override suspend fun getEnabled(): List<TimeWindow> =
+        dao.getEnabled().map { it.toDomain() }
+
+    override suspend fun upsert(window: TimeWindow): Long =
+        dao.upsert(window.toEntity())
+
+    override suspend fun setEnabled(id: Long, enabled: Boolean) {
+        dao.setEnabled(id, enabled)
+    }
+
+    override suspend fun deleteById(id: Long) {
+        dao.deleteById(id)
     }
 }

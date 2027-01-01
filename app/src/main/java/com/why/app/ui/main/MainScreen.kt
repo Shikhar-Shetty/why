@@ -55,13 +55,18 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 import com.why.app.R
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardType
 import com.why.app.domain.model.AppSettings
 import com.why.app.domain.model.MonitoringStatus
 import com.why.app.domain.model.ReasonLogType
+import com.why.app.domain.model.TimeWindow
 import com.why.app.ui.components.WhyAppIcon
 import com.why.app.ui.components.WhyAppsNavIcon
 import com.why.app.ui.components.WhyButton
 import com.why.app.ui.components.WhyButtonVariant
+import com.why.app.ui.components.WhyDialog
 import com.why.app.ui.components.WhyDivider
 import com.why.app.ui.components.WhyHomeNavIcon
 import com.why.app.ui.components.WhyReviewNavIcon
@@ -70,6 +75,7 @@ import com.why.app.ui.components.WhySettingsNavIcon
 import com.why.app.ui.components.WhyTextField
 import com.why.app.ui.components.WhyThemeToggleButton
 import com.why.app.ui.components.WhyTopBar
+import com.why.app.ui.components.WhyWindowsNavIcon
 import com.why.app.ui.theme.WhyTheme
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -87,6 +93,17 @@ fun MainScreen(
     onUpdateInactivityReset: (Int) -> Unit,
     onDeleteReasonLog: (Long) -> Unit,
     onClearReasonLogs: () -> Unit,
+    onOpenAddWindowDialog: () -> Unit,
+    onDismissAddWindowDialog: () -> Unit,
+    onWindowLabelChange: (String) -> Unit,
+    onWindowStartChange: (String) -> Unit,
+    onWindowEndChange: (String) -> Unit,
+    onWindowMaxOpensChange: (String) -> Unit,
+    onWindowMaxDurationChange: (String) -> Unit,
+    onSaveTimeWindow: () -> Unit,
+    onToggleTimeWindow: (Long, Boolean) -> Unit,
+    onDeleteTimeWindow: (Long) -> Unit,
+    formatWindowRange: (TimeWindow) -> String,
     loadAppIcon: (String) -> Drawable?,
     modifier: Modifier = Modifier,
 ) {
@@ -103,7 +120,8 @@ fun MainScreen(
             metaLabel = when (uiState.selectedTab) {
                 MainTab.HOME -> "monitoring · ${uiState.monitoringStatus.name.lowercase().replace('_', ' ')}"
                 MainTab.APPS -> "${uiState.monitoredApps.size} selected"
-                MainTab.REVIEW -> "${uiState.reasonLogs.size} logged"
+                MainTab.WINDOWS -> "${uiState.timeWindows.count { it.isEnabled }} active"
+                MainTab.REVIEW -> "${uiState.totalOpensToday} opens today"
                 MainTab.SETTINGS -> "reset · ${uiState.settings.inactivityResetMinutes}m"
             },
             leading = {
@@ -138,6 +156,13 @@ fun MainScreen(
                     onToggleApp = onToggleAppMonitored,
                     onRefresh = onRefreshApps,
                 )
+                MainTab.WINDOWS -> WindowsContent(
+                    uiState = uiState,
+                    formatWindowRange = formatWindowRange,
+                    onOpenAddDialog = onOpenAddWindowDialog,
+                    onToggleWindow = onToggleTimeWindow,
+                    onDeleteWindow = onDeleteTimeWindow,
+                )
                 MainTab.REVIEW -> ReviewLogsContent(
                     uiState = uiState,
                     loadAppIcon = loadAppIcon,
@@ -157,6 +182,19 @@ fun MainScreen(
         WhyBottomNavBar(
             selectedTab = uiState.selectedTab,
             onSelectTab = onSelectTab,
+        )
+    }
+
+    if (uiState.timeWindowDraft.isDialogOpen) {
+        AddTimeWindowDialog(
+            draft = uiState.timeWindowDraft,
+            onLabelChange = onWindowLabelChange,
+            onStartChange = onWindowStartChange,
+            onEndChange = onWindowEndChange,
+            onMaxOpensChange = onWindowMaxOpensChange,
+            onMaxDurationChange = onWindowMaxDurationChange,
+            onDismiss = onDismissAddWindowDialog,
+            onSave = onSaveTimeWindow,
         )
     }
 }
@@ -463,6 +501,7 @@ private fun ReviewLogsContent(
     val totalLogs = uiState.reasonLogs.size
     val totalMinutes = uiState.reasonLogs.sumOf { it.durationMinutes }
     val maxCount = uiState.topAppStats.maxOfOrNull { it.count }?.coerceAtLeast(1) ?: 1
+    val maxDailyOpens = uiState.dailyAppOpens.maxOfOrNull { it.openCount }?.coerceAtLeast(1) ?: 1
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -477,6 +516,11 @@ private fun ReviewLogsContent(
                 horizontalArrangement = Arrangement.spacedBy(spacing.xs),
             ) {
                 MetricBox(
+                    label = "OPENS TODAY",
+                    value = uiState.totalOpensToday.toString(),
+                    modifier = Modifier.weight(1f),
+                )
+                MetricBox(
                     label = "CHECK-INS",
                     value = totalLogs.toString(),
                     modifier = Modifier.weight(1f),
@@ -486,11 +530,73 @@ private fun ReviewLogsContent(
                     value = "${totalMinutes}m",
                     modifier = Modifier.weight(1f),
                 )
-                MetricBox(
-                    label = "APPS LOGGED",
-                    value = uiState.reasonLogs.map { it.packageName }.distinct().size.toString(),
-                    modifier = Modifier.weight(1f),
-                )
+            }
+        }
+
+        item(key = "daily_opens") {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = spacing.screenHorizontal)
+                    .border(spacing.hairline, colors.border, WhyTheme.shapes.subtle)
+                    .background(colors.surface)
+                    .padding(spacing.md),
+                verticalArrangement = Arrangement.spacedBy(spacing.sm),
+            ) {
+                WhySectionHeader(text = "App opens today")
+                if (uiState.dailyAppOpens.isEmpty()) {
+                    BasicText(
+                        text = "No monitored app opens recorded today yet.",
+                        style = WhyTheme.typography.bodyMuted.copy(color = colors.textSecondary),
+                    )
+                } else {
+                    uiState.dailyAppOpens.forEach { stat ->
+                        val fraction = (stat.openCount.toFloat() / maxDailyOpens.toFloat()).coerceIn(0.06f, 1f)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(spacing.sm),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            WhyAppIcon(
+                                packageName = stat.packageName,
+                                displayName = stat.appDisplayName,
+                                loadIcon = loadAppIcon,
+                                size = 28.dp,
+                            )
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                ) {
+                                    BasicText(
+                                        text = stat.appDisplayName,
+                                        style = WhyTheme.typography.bodyMuted.copy(color = colors.textPrimary),
+                                    )
+                                    BasicText(
+                                        text = "${stat.openCount}",
+                                        style = WhyTheme.typography.monoValue.copy(color = colors.textPrimary),
+                                    )
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(5.dp)
+                                        .background(colors.divider),
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth(fraction)
+                                            .fillMaxHeight()
+                                            .background(colors.accent),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
 
@@ -643,6 +749,221 @@ private fun ReviewLogsContent(
             }
         }
     }
+}
+
+@Composable
+private fun WindowsContent(
+    uiState: MainUiState,
+    formatWindowRange: (TimeWindow) -> String,
+    onOpenAddDialog: () -> Unit,
+    onToggleWindow: (Long, Boolean) -> Unit,
+    onDeleteWindow: (Long) -> Unit,
+) {
+    val colors = WhyTheme.colors
+    val spacing = WhyTheme.spacing
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(vertical = spacing.lg),
+        verticalArrangement = Arrangement.spacedBy(spacing.lg),
+    ) {
+        item(key = "windows_header") {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = spacing.screenHorizontal),
+                verticalArrangement = Arrangement.spacedBy(spacing.sm),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    WhySectionHeader(text = "Time windows (${uiState.timeWindows.size})")
+                    WhyButton(
+                        label = "+ Add",
+                        onClick = onOpenAddDialog,
+                        variant = WhyButtonVariant.Primary,
+                    )
+                }
+                BasicText(
+                    text = "Limit how many times each monitored app can be opened and for how long during scheduled hours (24-hour format, supports overnight like 22:00 – 06:00).",
+                    style = WhyTheme.typography.bodyMuted.copy(color = colors.textSecondary),
+                )
+            }
+        }
+
+        if (uiState.timeWindows.isEmpty()) {
+            item(key = "empty_windows") {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = spacing.screenHorizontal)
+                        .border(spacing.hairline, colors.border, WhyTheme.shapes.subtle)
+                        .padding(spacing.lg),
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(spacing.xxs)) {
+                        BasicText(
+                            text = "No time windows yet.",
+                            style = WhyTheme.typography.heading.copy(color = colors.textPrimary),
+                        )
+                        BasicText(
+                            text = "Tap + Add to create a focus or sleep block.",
+                            style = WhyTheme.typography.bodyMuted.copy(color = colors.textSecondary),
+                        )
+                    }
+                }
+            }
+        } else {
+            items(uiState.timeWindows, key = { it.id }) { window ->
+                SwipeRightToDeleteRow(
+                    onDelete = { onDeleteWindow(window.id) },
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(colors.background),
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = spacing.screenHorizontal, vertical = spacing.sm),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                BasicText(
+                                    text = window.label,
+                                    style = WhyTheme.typography.heading.copy(color = colors.textPrimary),
+                                )
+                                BasicText(
+                                    text = formatWindowRange(window),
+                                    style = WhyTheme.typography.monoValue.copy(color = colors.textPrimary),
+                                )
+                                BasicText(
+                                    text = "MAX ${window.maxOpens} OPEN${if (window.maxOpens == 1) "" else "S"}/APP · MAX ${window.maxDurationMinutes}M",
+                                    style = WhyTheme.typography.monoLabel.copy(color = colors.textTertiary),
+                                )
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .clip(WhyTheme.shapes.subtle)
+                                    .background(if (window.isEnabled) colors.accent else colors.surface)
+                                    .border(
+                                        spacing.hairline,
+                                        if (window.isEnabled) colors.accent else colors.border,
+                                        WhyTheme.shapes.subtle,
+                                    )
+                                    .clickable { onToggleWindow(window.id, window.isEnabled) }
+                                    .padding(horizontal = spacing.sm, vertical = 6.dp),
+                            ) {
+                                BasicText(
+                                    text = if (window.isEnabled) "ON" else "OFF",
+                                    style = WhyTheme.typography.monoLabel.copy(
+                                        color = if (window.isEnabled) colors.onAccent else colors.textSecondary,
+                                    ),
+                                )
+                            }
+                        }
+                        WhyDivider()
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AddTimeWindowDialog(
+    draft: TimeWindowDraft,
+    onLabelChange: (String) -> Unit,
+    onStartChange: (String) -> Unit,
+    onEndChange: (String) -> Unit,
+    onMaxOpensChange: (String) -> Unit,
+    onMaxDurationChange: (String) -> Unit,
+    onDismiss: () -> Unit,
+    onSave: () -> Unit,
+) {
+    val colors = WhyTheme.colors
+    val spacing = WhyTheme.spacing
+
+    WhyDialog(
+        title = "New Time Window",
+        subtitle = "Limits apply per monitored app while this window is active.",
+        onDismissRequest = onDismiss,
+        content = {
+            Column(verticalArrangement = Arrangement.spacedBy(spacing.sm)) {
+                WhyTextField(
+                    value = draft.label,
+                    onValueChange = onLabelChange,
+                    label = "Label",
+                    placeholder = "Deep work, Sleep…",
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(spacing.xs),
+                ) {
+                    WhyTextField(
+                        value = draft.startText,
+                        onValueChange = onStartChange,
+                        label = "Start (HH:mm)",
+                        placeholder = "12:00",
+                        modifier = Modifier.weight(1f),
+                    )
+                    WhyTextField(
+                        value = draft.endText,
+                        onValueChange = onEndChange,
+                        label = "End (HH:mm)",
+                        placeholder = "15:00",
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(spacing.xs),
+                ) {
+                    WhyTextField(
+                        value = draft.maxOpensText,
+                        onValueChange = onMaxOpensChange,
+                        label = "Max opens",
+                        placeholder = "1",
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        modifier = Modifier.weight(1f),
+                    )
+                    WhyTextField(
+                        value = draft.maxDurationText,
+                        onValueChange = onMaxDurationChange,
+                        label = "Max min",
+                        placeholder = "1",
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                if (draft.error != null) {
+                    BasicText(
+                        text = draft.error,
+                        style = WhyTheme.typography.bodyMuted.copy(color = colors.destructive),
+                    )
+                }
+            }
+        },
+        actions = {
+            WhyButton(
+                label = "Cancel",
+                onClick = onDismiss,
+                variant = WhyButtonVariant.Ghost,
+            )
+            Spacer(modifier = Modifier.width(spacing.xs))
+            WhyButton(
+                label = "Save",
+                onClick = onSave,
+                variant = WhyButtonVariant.Primary,
+            )
+        },
+    )
 }
 
 @Composable
@@ -931,6 +1252,7 @@ private fun WhyBottomNavBar(
                 when (tab) {
                     MainTab.HOME -> WhyHomeNavIcon(tint = iconTint)
                     MainTab.APPS -> WhyAppsNavIcon(tint = iconTint)
+                    MainTab.WINDOWS -> WhyWindowsNavIcon(tint = iconTint)
                     MainTab.REVIEW -> WhyReviewNavIcon(tint = iconTint)
                     MainTab.SETTINGS -> WhySettingsNavIcon(tint = iconTint)
                 }
