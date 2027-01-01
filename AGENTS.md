@@ -102,6 +102,8 @@ Prefer clear interfaces and explicit state transitions. Avoid unnecessary abstra
 - **Reason input (initial & post-expiry):** Free-text input with **one** quick-select option: **“I don't know”** (creates no session, does not escalate, navigates Home).
 - **Session duration bounds:** `1–60` minutes (presets `2, 5, 10, 15, 30` minutes + custom value).
 - **Global inactivity-reset bounds:** `5–240` minutes (default `30` minutes; single global setting, no per-app reset settings). Acts as a hard cycle cap per app counted from initial session start: when reached, active/extra session time, pending challenges, and escalation all reset to Level 1 and Why asks the initial "Why?" prompt again if the app is currently in use.
+- **Daily app open stats:** Every foreground open of a monitored app is recorded locally by calendar date and displayed in the **Review** tab.
+- **Time Windows:** Users can create multiple scheduled 24-hour time windows (supporting overnight ranges) on the **Windows** tab with per-app max open count (default `1`) and max session duration (default `1 min`). When a window's open limit is reached for an app, it is strictly blocked with an **Exit app** screen until the window ends.
 - **Supported Android baseline:** `minSdk = 26` (Android 8.0), `compileSdk = 36`, `targetSdk = 36`.
 
 ## Decisions still open

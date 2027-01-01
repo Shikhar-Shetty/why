@@ -11,7 +11,8 @@ Built with **Kotlin**, **Jetpack Compose**, **Room**, **Hilt**, and **Coroutines
 3. Active session timers count **only foreground-active time** using a monotonic clock; switching away pauses and returning resumes.
 4. When time expires, Why requires a reflection and a challenge (Levels `1–5`, per-app escalation, resetting globally after configurable inactivity—default `30 min`).
 5. **Exit app** is always available and never completes a pending challenge.
-6. Every submitted reason is logged locally and viewable on the **Review** tab with a top-apps bar chart. Why works **100% offline** with zero internet permission.
+6. Every submitted reason is logged locally and viewable on the **Review** tab alongside daily app open counts and a top-apps bar chart. Why works **100% offline** with zero internet permission.
+7. Scheduled **Time Windows** (via the **Windows** tab) let you restrict monitored apps during specific 24-hour ranges (including overnight windows) with per-app max opens (default `1`) and max duration (default `1 min`). Once the open limit is reached, the app is strictly blocked until the window ends.
 
 ## Documentation
 
