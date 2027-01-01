@@ -29,23 +29,6 @@ Built with **Kotlin**, **Jetpack Compose**, **Room**, **Hilt**, and **Coroutines
 - **Restricted setting on Android 13+:** If the Accessibility toggle is greyed out after sideloading, open **Settings → Apps → Why → ⋮ → Allow restricted settings**, then enable **Why** in Accessibility Settings.
 - **Recommended for development:** Install via USB debugging with `make install && make run` to avoid browser sideload restrictions.
 
-## Release Signing (GitHub Secrets)
-
-The release workflow signs APKs automatically when these repository secrets are configured:
-
-- `KEYSTORE_BASE64` — Base64-encoded `.jks` keystore file
-- `KEYSTORE_PASSWORD` — Keystore password
-- `KEY_ALIAS` — Signing key alias
-- `KEY_PASSWORD` — Signing key password
-
-Generate a local keystore (keep it outside the repository; never commit it):
-
-```bash
-keytool -genkeypair -v -keystore ~/why-release.jks -alias why \
-  -keyalg RSA -keysize 2048 -validity 10000
-base64 -w 0 ~/why-release.jks
-```
-
 ## Quick Start
 
 ```bash
