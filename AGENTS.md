@@ -88,6 +88,7 @@ Prefer clear interfaces and explicit state transitions. Avoid unnecessary abstra
 - Add or update tests for meaningful behaviour changes.
 - Test timing, escalation, recovery, and permission behaviour—not just the happy-path UI.
 - Do not invent unresolved product decisions. Ask before making choices that materially affect user experience or architecture.
+- Use Context7 (when available) to look up version-specific documentation for Jetpack Compose, Room, Hilt, Kotlin, AGP, and Android SDK APIs before implementing or upgrading dependencies.
 
 ## Confirmed product decisions
 
