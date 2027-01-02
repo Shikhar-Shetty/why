@@ -36,7 +36,7 @@
             android:launchMode="singleTop"
             android:taskAffinity="com.why.app.intervention"
             android:theme="@style/Theme.Why"
-            android:windowSoftInputMode="adjustResize" />
+            android:windowSoftInputMode="stateAlwaysHidden|adjustResize" />
 
         <service
             android:name=".service.WhyAccessibilityService"

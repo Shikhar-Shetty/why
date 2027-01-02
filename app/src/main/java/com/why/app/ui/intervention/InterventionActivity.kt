@@ -11,6 +11,9 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.why.app.ui.theme.WhyTheme
@@ -39,8 +42,12 @@ class InterventionActivity : ComponentActivity() {
         setContent {
             val viewModel: InterventionViewModel = hiltViewModel()
             val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+            val focusManager = LocalFocusManager.current
 
             LaunchedEffect(packageName, mode) {
+                focusManager.clearFocus(force = true)
+                WindowInsetsControllerCompat(window, window.decorView)
+                    .hide(WindowInsetsCompat.Type.ime())
                 viewModel.initialize(packageName, mode)
             }
 
